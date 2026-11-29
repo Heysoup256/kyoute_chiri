@@ -9,7 +9,12 @@ import type {
 import {
   buildStepByStepExplanation,
   makeClimateMapLinkedQuestion,
+  makeDynamicClimateQuestion,
+  makeFlowMapDrillQuestion,
+  makeGeoFeaturesMapQuestion,
   makeMapChoroplethQuestion,
+  makePopHistoryLineQuestion,
+  makePrimateCityQuestion,
   makeSubnationalAndJapanQuestion,
   makeUnseenInferQuestion,
 } from './advancedDrillBuilders';
@@ -1865,8 +1870,13 @@ function makeClimateCoordsQuestion(
   nonce: number,
   focusIso3?: string,
 ): GeneratedDrillQuestion | null {
-  // 約55%: 世界地図上の地点(A〜C)と3都市雨温図/ハイサーグラフ(ア〜ウ)を結び付ける共テ実戦問題
-  if (Math.random() < 0.55) {
+  // 約45%: 全158都市から同緯度比較・標高対比などを動的生成
+  if (Math.random() < 0.45) {
+    const dyn = makeDynamicClimateQuestion(countries, nonce, focusIso3);
+    if (dyn) return dyn;
+  }
+  // 約40%（残り確率の約73%）: 世界地図上の地点(A〜C)と3都市雨温図/ハイサーグラフ(ア〜ウ)を結び付ける共テ実戦問題
+  if (Math.random() < 0.72) {
     const mapLinked = makeClimateMapLinkedQuestion(countries, nonce, focusIso3);
     if (mapLinked) return mapLinked;
   }
@@ -2143,27 +2153,61 @@ export function generateDrillQuestion(
       raw = makeUnseenInferQuestion(seed, focusIso3);
     } else if (g === 'map_regional') {
       if (focusIso3 === 'JPN') {
-        raw = makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3);
-      } else if (Math.random() < 0.48) {
-        raw = makeMapChoroplethQuestion(params.countriesData, seed, focusIso3);
-      }
-      if (!raw) {
-        raw = makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3);
-      }
-      if (!raw) {
-        raw = makeMapChoroplethQuestion(params.countriesData, seed, focusIso3);
+        raw =
+          makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3) ??
+          makeMapChoroplethQuestion(params.countriesData, seed, focusIso3) ??
+          makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3);
+      } else {
+        const r = Math.random();
+        const candidates: Array<() => GeneratedDrillQuestion | null> =
+          r < 0.30
+            ? [
+                () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+              ]
+            : r < 0.65
+              ? [
+                  () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                  () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                  () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                  () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+                ]
+              : r < 0.85
+                ? [
+                    () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                    () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                    () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                    () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+                  ]
+                : [
+                    () => (focusIso3 ? null : makeGeoFeaturesMapQuestion(params.layersGeoJson, seed)),
+                    () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                    () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                    () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                    () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+                  ];
+        for (const fn of candidates) {
+          raw = fn();
+          if (raw) break;
+        }
       }
     } else if (g === 'stat_table') {
       const r = Math.random();
-      if (r < 0.38) {
+      if (r < 0.32) {
         raw = makeStatCountryQuestion(params.worldRankings, params.countriesData, seed);
-      } else if (r < 0.72) {
+      } else if (r < 0.62) {
         raw = makeStatDoubleBlindQuestion(params.worldRankings, params.countriesData, seed);
-      } else {
+      } else if (r < 0.85) {
         raw = makeStatItemQuestion(params.worldRankings, params.countriesData, seed);
+      } else {
+        raw = makePrimateCityQuestion(params.countriesData, seed, false);
       }
       if (!raw) {
-        raw = makeStatCountryQuestion(params.worldRankings, params.countriesData, seed);
+        raw =
+          makeStatCountryQuestion(params.worldRankings, params.countriesData, seed) ??
+          makePrimateCityQuestion(params.countriesData, seed, false);
       }
     } else if (g === 'graph_analysis') {
       const builders = shuffle([
@@ -2176,6 +2220,8 @@ export function generateDrillQuestion(
             params.timeSliders,
             seed,
           ),
+        () => makePopHistoryLineQuestion(params.countriesData, seed, focusIso3),
+        () => makePrimateCityQuestion(params.countriesData, seed, true),
       ]);
       for (const b of builders) {
         raw = b();
@@ -2253,13 +2299,12 @@ export function generateMiniMockSet(
     'map_regional',
     'map_regional',
     'stat_table',
-    'stat_table',
+    'graph_analysis',
     'graph_analysis',
     'visual_infer',
   ];
-  // Q9, Q10 バランス調整
-  if (nonceBase % 2 === 1) {
-    blueprint[7] = 'graph_analysis';
+  if (nonceBase % 3 === 1) {
+    blueprint[7] = 'stat_table';
   }
 
   const usedSigs: string[] = [...(params.recentSignatures ?? [])];

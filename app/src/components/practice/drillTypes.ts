@@ -4,6 +4,7 @@ import type {
   ClimateCity,
   CountryData,
   GeoCountryProperties,
+  GeoLayerProperties,
   JapanGeographyDataset,
   PhotoEncyclopediaEntry,
   TimeSeriesSliderItem,
@@ -97,6 +98,7 @@ export interface DrillGeneratorParams {
   worldRankings: WorldRankingsDataset | null;
   countriesData: Record<string, CountryData>;
   countriesGeoJson?: FeatureCollection<Geometry, GeoCountryProperties> | null;
+  layersGeoJson?: FeatureCollection<Geometry, GeoLayerProperties> | null;
   japanData?: JapanGeographyDataset | null;
   timeSliders: TimeSeriesSliderItem[];
   photoEncyclopedia: PhotoEncyclopediaEntry[];

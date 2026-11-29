@@ -36,7 +36,6 @@ import type {
   JapanGeographyDataset,
   LayerVisibilityState,
   MapColorMode,
-  MockQuestionsDataset,
   PastExamsDataset,
   PhotoEncyclopediaDataset,
   PlaceEntry,
@@ -85,7 +84,6 @@ export function App() {
   const [timeSlidersData, setTimeSlidersData] = useState<TimeSeriesSlidersDataset | null>(null);
   const [photoEncyclopediaData, setPhotoEncyclopediaData] =
     useState<PhotoEncyclopediaDataset | null>(null);
-  const [mockQuestionsData, setMockQuestionsData] = useState<MockQuestionsDataset | null>(null);
   const [countriesGeoJson, setCountriesGeoJson] = useState<FeatureCollection<
     Geometry,
     GeoCountryProperties
@@ -217,7 +215,6 @@ export function App() {
           japanRes,
           slidersRes,
           photoEncRes,
-          mockQRes,
           examsRes,
         ] = await Promise.all([
           fetch(`${base}data/countries_v1.json`),
@@ -235,7 +232,6 @@ export function App() {
           fetch(`${base}data/japan_geography_v1.json`),
           fetch(`${base}data/time_series_sliders_v1.json`),
           fetch(`${base}data/photo_encyclopedia_v1.json`),
-          fetch(`${base}data/mock_questions_v1.json`),
           IS_PUBLIC_MODE ? Promise.resolve(null) : fetch(`${base}data/past_exams_v1.json`),
         ]);
 
@@ -255,7 +251,6 @@ export function App() {
           !japanRes.ok ||
           !slidersRes.ok ||
           !photoEncRes.ok ||
-          !mockQRes.ok ||
           (!IS_PUBLIC_MODE && (!examsRes || !examsRes.ok))
         ) {
           throw new Error('静的データファイルの読み込みに失敗しました。');
@@ -277,7 +272,6 @@ export function App() {
           japanJson,
           slidersJson,
           photoEncJson,
-          mockQJson,
           examsJson,
         ] = await Promise.all([
           cRes.json(),
@@ -295,7 +289,6 @@ export function App() {
           japanRes.json(),
           slidersRes.json(),
           photoEncRes.json(),
-          mockQRes.json(),
           examsRes ? examsRes.json() : Promise.resolve(emptyPastExams),
         ]);
 
@@ -319,7 +312,6 @@ export function App() {
         setJapanData(japanJson as JapanGeographyDataset);
         setTimeSlidersData(slidersJson as TimeSeriesSlidersDataset);
         setPhotoEncyclopediaData(photoEncJson as PhotoEncyclopediaDataset);
-        setMockQuestionsData(mockQJson as MockQuestionsDataset);
       } catch (err) {
         if (!cancelled) {
           setLoadError(err instanceof Error ? err.message : 'データ読込エラーが発生しました。');
@@ -882,10 +874,10 @@ export function App() {
         >
           <PracticeExamView
             ref={practiceRef}
-            mockQuestions={mockQuestionsData?.questions ?? []}
             worldRankings={worldRankingsData}
             countriesData={countriesData.countries}
             countriesGeoJson={countriesGeoJson}
+            layersGeoJson={layersGeoJson}
             japanData={japanData}
             timeSliders={timeSlidersData?.sliders ?? []}
             photoEncyclopedia={photoEncyclopediaData?.entries ?? []}

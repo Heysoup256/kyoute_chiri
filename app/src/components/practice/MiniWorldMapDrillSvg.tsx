@@ -28,8 +28,24 @@ export interface MapDrillLegendItem {
   label: string;
 }
 
+export interface MapDrillFlowArc {
+  fromCoords: [number, number];
+  toCoords: [number, number];
+  weight: number;
+  color?: string;
+  label?: string;
+}
+
+export interface MapDrillGeoLine {
+  label: string;
+  color: string;
+  segments: [number, number][][];
+  labelCoord: [number, number];
+  dashed?: boolean;
+}
+
 export interface MapDrillSpec {
-  mode: 'choropleth' | 'point_markers' | 'subnational';
+  mode: 'choropleth' | 'point_markers' | 'subnational' | 'flow_arrows' | 'geo_features';
   title?: string;
   centerMode?: 'atlantic' | 'pacific';
   targetIso3?: string;
@@ -38,11 +54,15 @@ export interface MapDrillSpec {
   /** 対象国ハイライト枠（必要時） */
   highlightIso3s?: string[];
   legend?: MapDrillLegendItem[];
-  /** point_markers: 世界または地域上の地点ア〜エ */
+  /** point_markers / geo_features: 世界または地域上の地点記号 */
   markers?: MapDrillMarker[];
   /** subnational: 国内地域区分ポリゴン・境界線 */
   zones?: MapDrillZone[];
   boundaryLines?: MapDrillBoundaryLine[];
+  /** flow_arrows: 国際移動フローの太さ可変矢印 */
+  flowArcs?: MapDrillFlowArc[];
+  /** geo_features: 河川・海流・山脈などの線要素 */
+  geoLines?: MapDrillGeoLine[];
   showEquatorAndTropics?: boolean;
 }
 
@@ -133,6 +153,33 @@ function geomToWorldPath(geom: Geometry, centerMode: 'atlantic' | 'pacific'): st
     }
   }
   return parts.join(' ');
+}
+
+function polylineToWorldPath(
+  coords: [number, number][],
+  centerMode: 'atlantic' | 'pacific',
+): string {
+  if (coords.length < 2) return '';
+  const firstNorm = normalizeLng(coords[0][0], centerMode);
+  let prevLng = firstNorm;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < coords.length; i++) {
+    let cand = normalizeLng(coords[i][0], centerMode);
+    if (cand - prevLng > 180) cand -= 360;
+    if (cand - prevLng < -180) cand += 360;
+    prevLng = cand;
+    pts.push(projectWorld(cand, coords[i][1], centerMode, true));
+  }
+  const cmds: string[] = [];
+  for (let i = 0; i < pts.length; i++) {
+    const [x, y] = pts[i];
+    if (i === 0 || Math.abs(x - pts[i - 1][0]) > WORLD_W * 0.42) {
+      cmds.push(`M${x.toFixed(1)},${y.toFixed(1)}`);
+    } else {
+      cmds.push(`L${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+  }
+  return cmds.join('');
 }
 
 function unwrapRingAroundCenter(ring: number[][], centerLng: number): [number, number][] {
@@ -527,6 +574,113 @@ export function MiniWorldMapDrillSvg({
             strokeWidth={feat.isHighlight ? 1.5 : 0.45}
           />
         ))}
+
+        {/* geo_features: 自然地理（河川・海流・山脈など）線要素 */}
+        {spec.mode === 'geo_features' &&
+          (spec.geoLines ?? []).map((gl, gi) => (
+            <g key={`gl-${gi}`}>
+              {gl.segments.map((seg, si) => {
+                const pathD = polylineToWorldPath(seg, centerMode);
+                if (!pathD) return null;
+                return (
+                  <path
+                    key={`seg-${si}`}
+                    d={pathD}
+                    fill="none"
+                    stroke={gl.color}
+                    strokeWidth={3}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray={gl.dashed ? '6 4' : undefined}
+                  />
+                );
+              })}
+              {(() => {
+                const [lx, ly] = projectWorld(gl.labelCoord[0], gl.labelCoord[1], centerMode);
+                return (
+                  <g transform={`translate(${lx.toFixed(1)},${ly.toFixed(1)})`}>
+                    <circle r={11.5} fill={gl.color} stroke="#ffffff" strokeWidth={2} />
+                    <text y={3.8} textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#ffffff">
+                      {gl.label}
+                    </text>
+                  </g>
+                );
+              })()}
+            </g>
+          ))}
+
+        {/* flow_arrows: 国際移動フロー（太さ可変ベジェ曲線＋矢印先端） */}
+        {spec.mode === 'flow_arrows' && (
+          <>
+            <defs>
+              {(spec.flowArcs ?? []).map((arc, idx) => (
+                <marker
+                  key={`mk-${idx}`}
+                  id={`flow-arrow-${reactClipId.replace(/[^a-zA-Z0-9_-]/g, '')}-${idx}`}
+                  viewBox="0 0 10 10"
+                  refX="7"
+                  refY="5"
+                  markerWidth="4.5"
+                  markerHeight="4.5"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill={arc.color ?? '#2563eb'} />
+                </marker>
+              ))}
+            </defs>
+            {(spec.flowArcs ?? []).map((arc, idx) => {
+              const x1N = normalizeLng(arc.fromCoords[0], centerMode);
+              let x2N = normalizeLng(arc.toCoords[0], centerMode);
+              if (x2N - x1N > 180) x2N -= 360;
+              if (x2N - x1N < -180) x2N += 360;
+              const [sx, sy] = projectWorld(x1N, arc.fromCoords[1], centerMode, true);
+              const [tx, ty] = projectWorld(x2N, arc.toCoords[1], centerMode, true);
+              // 端を大きくはみ出す長距離ならラッパー補正せずに実座標投影
+              const [finalTx, finalTy] =
+                tx < -40 || tx > WORLD_W + 40
+                  ? projectWorld(arc.toCoords[0], arc.toCoords[1], centerMode)
+                  : [tx, ty];
+              const dx = finalTx - sx;
+              const dy = finalTy - sy;
+              const dist = Math.hypot(dx, dy);
+              if (dist < 4) return null;
+              const midX = (sx + finalTx) / 2;
+              const midY = (sy + finalTy) / 2;
+              const lift = Math.min(48, dist * 0.2);
+              const nx = (-dy / dist) * lift;
+              const ny = (dx / dist) * lift;
+              const cx = midX + (ny < 0 ? nx : -nx);
+              const cy = midY + (ny < 0 ? ny : -ny);
+              const strokeW = Math.max(2, Math.min(8, arc.weight));
+              const col = arc.color ?? '#2563eb';
+              const badgeX = 0.25 * sx + 0.5 * cx + 0.25 * finalTx;
+              const badgeY = 0.25 * sy + 0.5 * cy + 0.25 * finalTy;
+
+              return (
+                <g key={`arc-${idx}`}>
+                  <circle cx={sx} cy={sy} r={3.5} fill={col} stroke="#ffffff" strokeWidth={1} />
+                  <path
+                    d={`M ${sx.toFixed(1)},${sy.toFixed(1)} Q ${cx.toFixed(1)},${cy.toFixed(1)} ${finalTx.toFixed(1)},${finalTy.toFixed(1)}`}
+                    fill="none"
+                    stroke={col}
+                    strokeWidth={strokeW}
+                    strokeOpacity={0.84}
+                    strokeLinecap="round"
+                    markerEnd={`url(#flow-arrow-${reactClipId.replace(/[^a-zA-Z0-9_-]/g, '')}-${idx})`}
+                  />
+                  {arc.label && (
+                    <g transform={`translate(${badgeX.toFixed(1)},${badgeY.toFixed(1)})`}>
+                      <circle r={11} fill={col} stroke="#ffffff" strokeWidth={2} />
+                      <text y={3.8} textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#ffffff">
+                        {arc.label}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+          </>
+        )}
 
         {/* 注目地点マーカー（A〜C / ア〜エ） */}
         {(spec.markers ?? []).map((m) => {

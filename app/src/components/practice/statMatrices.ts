@@ -1554,6 +1554,42 @@ export function extractComparisonMatrices(
       examPoint: ch.examPoint ?? ch.note ?? `${manual.title}の比較から国別特徴を読み取る。`,
     });
   }
+
+  // grouped_bar の単一指標2つ（食料自給率・一次エネルギー自給率）を統合し、2指標表・y=x散布図として活用
+  const foodCh = worldRankings.comparisonCharts.find((c) => c.id === 'cmp_food_self_suff');
+  const energyCh = worldRankings.comparisonCharts.find((c) => c.id === 'cmp_energy_self_suff');
+  if (foodCh?.categories && energyCh?.categories && foodCh.series[0] && energyCh.series[0]) {
+    const foodMap = new Map<string, number>();
+    foodCh.categories.forEach((cat, i) => {
+      foodMap.set(cleanName(cat), foodCh.series[0].values[i] ?? 0);
+    });
+    const combinedRows: StatMatrixRow[] = [];
+    energyCh.categories.forEach((cat, i) => {
+      const cn = cleanName(cat);
+      const fv = foodMap.get(cn);
+      if (fv !== undefined) {
+        combinedRows.push({
+          iso3: nameToIso.get(cn),
+          countryName: cn,
+          values: [fv, energyCh.series[0].values[i] ?? 0],
+        });
+      }
+    });
+    if (combinedRows.length >= 5) {
+      out.push({
+        id: 'cmp_food_vs_energy_self_suff',
+        title: '食料自給率（供給熱量ベース）と一次エネルギー自給率',
+        unit: '%',
+        sameUnitAcrossCols: true,
+        colLabels: ['食料自給率', '一次エネルギー自給率'],
+        diagonalCols: { xCol: 0, yCol: 1, label: '食料自給率＝エネルギー自給率' },
+        rows: combinedRows,
+        examPoint:
+          '豪州・カナダ・米国は食料・エネルギーとも100%超の純輸出国、フランスは農産自給が極めて高く原発等もあるが一次エネ輸入が残る、中国は食料は高水準だがエネ需要増で輸入超、日本・韓国は両方極めて低い。',
+      });
+    }
+  }
+
   return out;
 }
 
