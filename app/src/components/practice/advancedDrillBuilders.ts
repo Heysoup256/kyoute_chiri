@@ -190,9 +190,9 @@ export function makeUnseenInferQuestion(
   const pool = shuffle(UNSEEN_DEDUCTION_MATRICES);
   const prioritized = focusIso3
     ? [
-        ...pool.filter((m) => m.rows.some((r) => r.iso3 === focusIso3)),
-        ...pool.filter((m) => !m.rows.some((r) => r.iso3 === focusIso3)),
-      ]
+      ...pool.filter((m) => m.rows.some((r) => r.iso3 === focusIso3)),
+      ...pool.filter((m) => !m.rows.some((r) => r.iso3 === focusIso3)),
+    ]
     : pool;
 
   for (const spec of prioritized) {
@@ -203,9 +203,9 @@ export function makeUnseenInferQuestion(
       const candidates =
         focusIso3 && spec.rows.some((r) => r.iso3 === focusIso3)
           ? [
-              spec.rows.find((r) => r.iso3 === focusIso3)!,
-              ...shuffle(spec.rows.filter((r) => r.iso3 !== focusIso3)),
-            ].slice(0, 3)
+            spec.rows.find((r) => r.iso3 === focusIso3)!,
+            ...shuffle(spec.rows.filter((r) => r.iso3 !== focusIso3)),
+          ].slice(0, 3)
           : shuffle(spec.rows).slice(0, 3);
 
       const ordered = shuffle(candidates);
@@ -470,9 +470,9 @@ function makeSubnationalStatMapQuestion(
   const pool = shuffle(SUBNATIONAL_STAT_MATRICES);
   const prioritized = focusIso3
     ? [
-        ...pool.filter((m) => m.iso3 === focusIso3),
-        ...pool.filter((m) => m.iso3 !== focusIso3),
-      ]
+      ...pool.filter((m) => m.iso3 === focusIso3),
+      ...pool.filter((m) => m.iso3 !== focusIso3),
+    ]
     : pool;
 
   for (const statMat of prioritized) {
@@ -615,8 +615,8 @@ function makeJapanDomesticDrillQuestion(
     const selectedColsIdx =
       mat.colLabels.length > 4
         ? shuffle(mat.colLabels.map((_, i) => i))
-            .slice(0, 3)
-            .sort((a, b) => a - b)
+          .slice(0, 3)
+          .sort((a, b) => a - b)
         : mat.colLabels.map((_, i) => i);
 
     let chosenRows: typeof mat.rows | null = null;
@@ -714,13 +714,13 @@ export function makeClimateMapLinkedQuestion(
   const cohorts = shuffle(CLIMATE_COHORT_SPECS);
   const prioritized = focusIso3
     ? [
-        ...cohorts.filter((c) =>
-          c.cityIds.some((id) => cityById.get(id)?.country.iso3 === focusIso3),
-        ),
-        ...cohorts.filter(
-          (c) => !c.cityIds.some((id) => cityById.get(id)?.country.iso3 === focusIso3),
-        ),
-      ]
+      ...cohorts.filter((c) =>
+        c.cityIds.some((id) => cityById.get(id)?.country.iso3 === focusIso3),
+      ),
+      ...cohorts.filter(
+        (c) => !c.cityIds.some((id) => cityById.get(id)?.country.iso3 === focusIso3),
+      ),
+    ]
     : cohorts;
 
   for (const coh of prioritized) {
@@ -750,12 +750,10 @@ export function makeClimateMapLinkedQuestion(
       genreLabel: '雨温図・ハイサー・地図',
       domainTag: '自然・気候',
       signature: `cl_map:${coh.theme}:${sub3.map((s) => s.city.cityId).sort().join(',')}:${chartType}`,
-      promptTitle: `世界地図の3地点（A〜C）× ${
-        chartType === 'hythergraph' ? 'ハイサーグラフ' : '雨温図'
-      }（ア〜ウ）判別`,
-      promptBody: `下の世界地図上の地点 A〜C と、3つの${
-        chartType === 'hythergraph' ? 'ハイサーグラフ（横軸:降水量・縦軸:気温）' : '雨温図'
-      }（ア〜ウ、共通スケール）は、${coh.theme}に含まれる3都市を示したものである。図表 ア〜ウ に該当する地点と都市の正しい組合せを一つ選びなさい。`,
+      promptTitle: `世界地図の3地点（A〜C）× ${chartType === 'hythergraph' ? 'ハイサーグラフ' : '雨温図'
+        }（ア〜ウ）判別`,
+      promptBody: `下の世界地図上の地点 A〜C と、3つの${chartType === 'hythergraph' ? 'ハイサーグラフ（横軸:降水量・縦軸:気温）' : '雨温図'
+        }（ア〜ウ、共通スケール）は、${coh.theme}に含まれる3都市を示したものである。図表 ア〜ウ に該当する地点と都市の正しい組合せを一つ選びなさい。`,
       mapSpec: {
         mode: 'point_markers',
         centerMode: 'pacific',
@@ -801,13 +799,13 @@ export function makeFlowMapDrillQuestion(
 
   const prioritized = focusIso3
     ? [
-        ...flowMaps.filter((fm) =>
-          fm.arcs.some((a) => a.fromIso3 === focusIso3 || a.toIso3 === focusIso3),
-        ),
-        ...flowMaps.filter(
-          (fm) => !fm.arcs.some((a) => a.fromIso3 === focusIso3 || a.toIso3 === focusIso3),
-        ),
-      ]
+      ...flowMaps.filter((fm) =>
+        fm.arcs.some((a) => a.fromIso3 === focusIso3 || a.toIso3 === focusIso3),
+      ),
+      ...flowMaps.filter(
+        (fm) => !fm.arcs.some((a) => a.fromIso3 === focusIso3 || a.toIso3 === focusIso3),
+      ),
+    ]
     : shuffle(flowMaps);
 
   const targetFm = prioritized[0];
@@ -1228,12 +1226,10 @@ export function makeDynamicClimateQuestion(
     genreLabel: '雨温図・ハイサー・地図',
     domainTag: '自然・気候',
     signature: `cl_dyn:${sub3.map((s) => s.city.cityId).sort().join(',')}:${chartType}`,
-    promptTitle: `世界地図の3地点（A〜C）× ${
-      chartType === 'hythergraph' ? 'ハイサーグラフ' : '雨温図'
-    }（ア〜ウ）`,
-    promptBody: `下の世界地図上の地点 A〜C と、3つの${
-      chartType === 'hythergraph' ? 'ハイサーグラフ（横軸:降水量・縦軸:気温）' : '雨温図'
-    }（ア〜ウ、共通スケール）は、「${themeTitle}」の3都市を示したものである。図表 ア〜ウ に該当する地点と都市の正しい組合せを一つ選びなさい。`,
+    promptTitle: `世界地図の3地点（A〜C）× ${chartType === 'hythergraph' ? 'ハイサーグラフ' : '雨温図'
+      }（ア〜ウ）`,
+    promptBody: `下の世界地図上の地点 A〜C と、3つの${chartType === 'hythergraph' ? 'ハイサーグラフ（横軸:降水量・縦軸:気温）' : '雨温図'
+      }（ア〜ウ、共通スケール）は、「${themeTitle}」の3都市を示したものである。図表 ア〜ウ に該当する地点と都市の正しい組合せを一つ選びなさい。`,
     mapSpec: {
       mode: 'point_markers',
       centerMode: 'pacific',

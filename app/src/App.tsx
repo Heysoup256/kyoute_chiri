@@ -451,9 +451,9 @@ export function App() {
   const handleClearSubnationalPlace = useCallback(() => {
     setFocusedPlace((prev) =>
       prev &&
-      (prev.id.startsWith('subnational-') ||
-        prev.id.startsWith('subline-') ||
-        prev.id.startsWith('subzone-'))
+        (prev.id.startsWith('subnational-') ||
+          prev.id.startsWith('subline-') ||
+          prev.id.startsWith('subzone-'))
         ? null
         : prev,
     );
@@ -613,11 +613,10 @@ export function App() {
                     }
                     setActiveView(tab.id);
                   }}
-                  className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-extrabold transition sm:px-2 md:px-2.5 md:py-1.5 md:text-xs ${
-                    active
+                  className={`inline-flex items-center gap-1 rounded-lg px-1.5 py-1 text-[10px] font-extrabold transition sm:px-2 md:px-2.5 md:py-1.5 md:text-xs ${active
                       ? 'bg-white text-indigo-700 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
-                  }`}
+                    }`}
                 >
                   <Icon className="hidden h-3.5 w-3.5 sm:block" />
                   <span>{tab.label}</span>
@@ -636,9 +635,8 @@ export function App() {
               className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-xs font-bold text-indigo-700 transition hover:bg-indigo-100 active:scale-95 md:px-2.5"
             >
               <Dices
-                className={`h-3.5 w-3.5 transition-transform duration-500 ${
-                  isDiceRolling ? 'rotate-[360deg] scale-110' : ''
-                }`}
+                className={`h-3.5 w-3.5 transition-transform duration-500 ${isDiceRolling ? 'rotate-[360deg] scale-110' : ''
+                  }`}
               />
               <span className="hidden md:inline">ランダム</span>
             </button>
@@ -647,11 +645,10 @@ export function App() {
               type="button"
               onClick={() => setSearchOpen((v) => !v)}
               aria-label="検索"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition md:px-2.5 ${
-                searchOpen || searchActive
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition md:px-2.5 ${searchOpen || searchActive
                   ? 'border-cyan-500 bg-cyan-50 text-cyan-800'
                   : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
+                }`}
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden md:inline">検索</span>
@@ -683,11 +680,10 @@ export function App() {
                   setMapColorMode((prev) => (prev === 'marked' ? 'heatmap' : 'marked'));
                   setActiveView('map');
                 }}
-                className={`hidden items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition md:inline-flex ${
-                  mapColorMode === 'marked'
+                className={`hidden items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-bold transition md:inline-flex ${mapColorMode === 'marked'
                     ? 'border-amber-400 bg-amber-100 text-amber-900'
                     : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
-                }`}
+                  }`}
                 title="★マークを付けた国を地図上で強調表示切替"
               >
                 ★ {markedCount}

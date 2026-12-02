@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CountryData } from '../../types/schema_v1';
 import { ClimateMiniChart } from '../blankmap/ClimateMiniChart';
 import { EqualScalePyramidSvg } from '../charts/EqualScalePyramidSvg';
+import { CountryFlag } from '../common/CountryFlag';
 
 interface CountryCompareModalProps {
   initialLeftIso3: string;
@@ -299,9 +300,12 @@ export function CountryCompareModal({
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-slate-200 bg-white px-3 py-2.5 md:px-4">
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1">
-              <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                国A（左）
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                  国A（左）
+                </span>
+                <CountryFlag iso3={left?.iso3} nameJa={left?.nameJa} size="sm" />
+              </div>
               {left && (
                 <button
                   type="button"
@@ -340,9 +344,12 @@ export function CountryCompareModal({
 
           <div className="flex flex-col gap-1">
             <div className="flex items-center justify-between gap-1">
-              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                国B（右）
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                  国B（右）
+                </span>
+                <CountryFlag iso3={right?.iso3} nameJa={right?.nameJa} size="sm" />
+              </div>
               {right && (
                 <button
                   type="button"
@@ -393,8 +400,9 @@ export function CountryCompareModal({
                 key={`${c?.iso3 ?? idx}-${idx}`}
                 className={`rounded-xl border ${colorClass} bg-white p-3`}
               >
-                <div className={`mb-1 text-[10px] font-bold ${titleClass}`}>
-                  {c?.nameJa ?? '—'} の核心
+                <div className={`mb-1 flex items-center gap-1.5 text-[10px] font-bold ${titleClass}`}>
+                  <CountryFlag iso3={c?.iso3} nameJa={c?.nameJa} size="xs" />
+                  <span>{c?.nameJa ?? '—'} の核心</span>
                 </div>
                 <p className="text-xs leading-relaxed text-slate-800">
                   {c?.examCheatSheet?.oneLineKey ??

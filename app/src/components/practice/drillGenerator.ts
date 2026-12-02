@@ -1045,9 +1045,8 @@ function makeScatterPlotQuestion(
         genre: 'graph_analysis',
         genreLabel: '散布図・2指標分析',
         promptTitle: `散布図「${params.title}」からの3カ国特定`,
-        promptBody: `次の図中の ア〜ウ は、${sortJa(names).join('、')}のいずれかを示したものである${
-          params.showDiagonal && params.diagonalLabel ? `（破線は ${params.diagonalLabel} を表す）` : ''
-        }。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
+        promptBody: `次の図中の ア〜ウ は、${sortJa(names).join('、')}のいずれかを示したものである${params.showDiagonal && params.diagonalLabel ? `（破線は ${params.diagonalLabel} を表す）` : ''
+          }。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
         scatterPlot: {
           title: params.title,
           xLabel: params.xLabel,
@@ -1080,9 +1079,8 @@ function makeScatterPlotQuestion(
       genre: 'graph_analysis',
       genreLabel: '散布図・2指標分析',
       promptTitle: `散布図「${params.title}」からの国特定`,
-      promptBody: `次の図中の ア〜エ は、${candStr}のいずれかを示したものである${
-        params.showDiagonal && params.diagonalLabel ? `（破線は ${params.diagonalLabel} を表す）` : ''
-      }。「${target.nameJa}」に該当する点を一つ選びなさい。`,
+      promptBody: `次の図中の ア〜エ は、${candStr}のいずれかを示したものである${params.showDiagonal && params.diagonalLabel ? `（破線は ${params.diagonalLabel} を表す）` : ''
+        }。「${target.nameJa}」に該当する点を一つ選びなさい。`,
       scatterPlot: {
         title: params.title,
         xLabel: params.xLabel,
@@ -1371,11 +1369,10 @@ function makeCompositionBarQuestion(
             genre: 'graph_analysis',
             genreLabel: '構成比グラフ読取（抜粋版）',
             promptTitle: `${cleanTitle}の構成比比較（主要項目抜粋）`,
-            promptBody: `次の帯グラフ（ア〜ウ）は、${sortJa(chosenNames).join('、')}における「${cleanTitle}」について、${
-              usePartialOnly
+            promptBody: `次の帯グラフ（ア〜ウ）は、${sortJa(chosenNames).join('、')}における「${cleanTitle}」について、${usePartialOnly
                 ? `主要${keptIdx.length}項目のみを抜粋し、残りの項目を非表示として`
                 : `主要${keptIdx.length}項目と「その他」に整理して`
-            }示したものである。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
+              }示したものである。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
             stackedBars: {
               caption: `${cleanTitle}（主要${keptIdx.length}項目抜粋・単位：${ch.unit}）`,
               unit: ch.unit,
@@ -1548,8 +1545,8 @@ function makeCompositionBarQuestion(
       const ps = p.stats!.sectorShare;
       return (
         Math.abs(s.primaryPct - ps.primaryPct) +
-          Math.abs(s.secondaryPct - ps.secondaryPct) +
-          Math.abs(s.tertiaryPct - ps.tertiaryPct) >=
+        Math.abs(s.secondaryPct - ps.secondaryPct) +
+        Math.abs(s.tertiaryPct - ps.tertiaryPct) >=
         40
       );
     });
@@ -1572,9 +1569,8 @@ function makeCompositionBarQuestion(
     promptTitle: hideTertiary
       ? '産業別就業人口構成比の判別（第1次・第2次抜粋）'
       : '産業部門別就業人口構成比の判別',
-    promptBody: `次の帯グラフ（ア〜ウ）は、${sortJa(names).join('、')}の産業部門別就業人口割合（%）を示している${
-      hideTertiary ? '（第3次産業は非表示）' : ''
-    }。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
+    promptBody: `次の帯グラフ（ア〜ウ）は、${sortJa(names).join('、')}の産業部門別就業人口割合（%）を示している${hideTertiary ? '（第3次産業は非表示）' : ''
+      }。国名と ア〜ウ との正しい組合せを一つ選びなさい。`,
     stackedBars: {
       caption: hideTertiary
         ? '第1次・第2次産業 就業人口割合（第3次産業非表示・%）'
@@ -1676,9 +1672,8 @@ function makeTimeShiftQuestion(
           genre: 'graph_analysis',
           genreLabel: '時系列・推移グラフ読取',
           promptTitle: `推移グラフ「${cleanTitle}」の判別`,
-          promptBody: `次のグラフ中の 1〜3 は、${sortJa(names3).join('、')}のいずれかの${
-            isRegionalChart ? '地域' : '国'
-          }における「${cleanTitle}」（単位：${ch.unit}）の推移を示している。名称と 1〜3 との正しい組合せを一つ選びなさい。`,
+          promptBody: `次のグラフ中の 1〜3 は、${sortJa(names3).join('、')}のいずれかの${isRegionalChart ? '地域' : '国'
+            }における「${cleanTitle}」（単位：${ch.unit}）の推移を示している。名称と 1〜3 との正しい組合せを一つ選びなさい。`,
           lineTrend: {
             title: cleanTitle,
             unit: ch.unit,
@@ -1726,9 +1721,8 @@ function makeTimeShiftQuestion(
         genre: 'graph_analysis',
         genreLabel: '時系列・推移グラフ読取',
         promptTitle: `推移グラフ「${cleanTitle}」（4地域・4カ国）判別`,
-        promptBody: `次のグラフ中の 1〜4 は、${sortJa(names).join('、')}のいずれかの${
-          isRegionalChart ? '地域' : '国'
-        }における「${cleanTitle}」（単位：${ch.unit}）の推移を示している。「${nameA}」と「${nameB}」に該当する番号の組合せを一つ選びなさい。`,
+        promptBody: `次のグラフ中の 1〜4 は、${sortJa(names).join('、')}のいずれかの${isRegionalChart ? '地域' : '国'
+          }における「${cleanTitle}」（単位：${ch.unit}）の推移を示している。「${nameA}」と「${nameB}」に該当する番号の組合せを一つ選びなさい。`,
         lineTrend: {
           title: cleanTitle,
           unit: ch.unit,
@@ -2162,32 +2156,32 @@ export function generateDrillQuestion(
         const candidates: Array<() => GeneratedDrillQuestion | null> =
           r < 0.30
             ? [
-                () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+              () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+              () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+              () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+              () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+            ]
+            : r < 0.65
+              ? [
                 () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
                 () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
                 () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
               ]
-            : r < 0.65
-              ? [
-                  () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
-                  () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
-                  () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
-                  () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
-                ]
               : r < 0.85
                 ? [
-                    () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
-                    () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
-                    () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
-                    () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
-                  ]
+                  () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                  () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                  () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                  () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+                ]
                 : [
-                    () => (focusIso3 ? null : makeGeoFeaturesMapQuestion(params.layersGeoJson, seed)),
-                    () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
-                    () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
-                    () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
-                    () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
-                  ];
+                  () => (focusIso3 ? null : makeGeoFeaturesMapQuestion(params.layersGeoJson, seed)),
+                  () => makeFlowMapDrillQuestion(params.worldRankings, seed, focusIso3),
+                  () => makeMapChoroplethQuestion(params.countriesData, seed, focusIso3),
+                  () => makeSubnationalAndJapanQuestion(params.countriesData, params.japanData, seed, focusIso3),
+                  () => makeGeoFeaturesMapQuestion(params.layersGeoJson, seed),
+                ];
         for (const fn of candidates) {
           raw = fn();
           if (raw) break;

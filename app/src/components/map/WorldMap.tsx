@@ -28,6 +28,7 @@ import {
   MAP_COLOR_MODES,
   RANK_FILL_COLORS,
 } from '../../utils/constants';
+import { CountryFlag } from '../common/CountryFlag';
 
 export interface ThematicGridData {
   width: number;
@@ -104,6 +105,7 @@ interface HoveredInfo {
   y: number;
   containerWidth: number;
   containerHeight?: number;
+  iso3?: string;
   title: string;
   badge?: string;
   colorDot?: string;
@@ -1622,6 +1624,7 @@ export function WorldMap({
             x: e.point.x,
             y: e.point.y,
             containerWidth: container.clientWidth,
+            iso3: props.iso3,
             title: props.nameJa || props.nameEn || '',
             subtitle: modeLabel,
           });
@@ -2284,6 +2287,9 @@ export function WorldMap({
                 className="h-2.5 w-2.5 shrink-0 rounded-full border border-black/15"
                 style={{ backgroundColor: hoveredInfo.colorDot }}
               />
+            )}
+            {hoveredInfo.iso3 && (
+              <CountryFlag iso3={hoveredInfo.iso3} nameJa={hoveredInfo.title} size="xs" />
             )}
             <div className="truncate text-xs font-bold text-slate-900">{hoveredInfo.title}</div>
           </div>

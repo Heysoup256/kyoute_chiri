@@ -353,11 +353,11 @@ export function MiniWorldMapDrillSvg({
       const polyPath =
         z.polygon && z.polygon.length >= 3
           ? z.polygon
-              .map(([lng, lat], idx) => {
-                const [sx, sy] = proj(lng, lat);
-                return `${idx === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
-              })
-              .join('') + 'Z'
+            .map(([lng, lat], idx) => {
+              const [sx, sy] = proj(lng, lat);
+              return `${idx === 0 ? 'M' : 'L'}${sx.toFixed(1)},${sy.toFixed(1)}`;
+            })
+            .join('') + 'Z'
           : '';
       return { ...z, cx, cy, polyPath };
     });

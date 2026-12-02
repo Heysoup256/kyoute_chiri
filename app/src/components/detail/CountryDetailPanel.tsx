@@ -41,6 +41,7 @@ import { HythergraphChart } from '../charts/HythergraphChart';
 import { IndustryTernaryChart } from '../charts/IndustryTernaryChart';
 import { PopulationPyramidChart } from '../charts/PopulationPyramidChart';
 import { RichGeoText } from '../study/RichGeoText';
+import { CountryFlag } from '../common/CountryFlag';
 import { CountryCompareModal } from './CountryCompareModal';
 import { SubnationalRegionTab } from './SubnationalRegionTab';
 
@@ -542,6 +543,11 @@ export function CountryDetailPanel({
         <div className="flex items-center justify-between gap-1.5 md:items-start md:gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-nowrap items-center gap-1.5 md:flex-wrap md:gap-2">
+              <CountryFlag
+                iso3={iso3}
+                nameJa={country ? country.nameJa : (fallbackNameEn ?? undefined)}
+                size="md"
+              />
               <h2 className="truncate text-sm font-extrabold text-slate-900 md:text-xl">
                 {country ? country.nameJa : (fallbackNameEn ?? iso3)}
               </h2>
@@ -962,8 +968,16 @@ export function CountryDetailPanel({
                             className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-1.5">
-                              <span className="text-xs font-extrabold text-slate-900">
-                                vs {pair.partnerNameJa}（{pair.title}）
+                              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                                <span>vs</span>
+                                <CountryFlag
+                                  iso3={pair.partnerIso3}
+                                  nameJa={pair.partnerNameJa}
+                                  size="xs"
+                                />
+                                <span>
+                                  {pair.partnerNameJa}（{pair.title}）
+                                </span>
                               </span>
                               <div className="flex items-center gap-1">
                                 {allCountries && (
@@ -1112,6 +1126,11 @@ export function CountryDetailPanel({
                                 >
                                   {catStyle.label}
                                 </span>
+                                <CountryFlag
+                                  iso3={rel.partnerIso3}
+                                  nameJa={rel.partnerNameJa}
+                                  size="xs"
+                                />
                                 <span className="text-xs font-extrabold text-slate-900">
                                   {rel.partnerNameJa}
                                 </span>

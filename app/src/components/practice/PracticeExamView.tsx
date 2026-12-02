@@ -590,9 +590,8 @@ function DrillQuestionVisuals({
 
       {question.climateCities && sharedClimateScale && (
         <div
-          className={`mt-3 grid grid-cols-1 gap-3 ${
-            question.climateCities.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-          }`}
+          className={`mt-3 grid grid-cols-1 gap-3 ${question.climateCities.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+            }`}
         >
           {question.climateCities.map((entry) => (
             <div key={entry.label} className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
@@ -631,9 +630,8 @@ function DrillQuestionVisuals({
 
       {question.pyramidPair && (
         <div
-          className={`mt-3 grid grid-cols-1 gap-3 ${
-            question.pyramidPair.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
-          }`}
+          className={`mt-3 grid grid-cols-1 gap-3 ${question.pyramidPair.length >= 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+            }`}
         >
           {question.pyramidPair.map((p) => (
             <div key={p.label} className="space-y-1">
@@ -878,11 +876,10 @@ export function PracticeExamView({
                 setMode('drill');
                 if (!currentDrill) handleNextDrill();
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-extrabold transition md:px-3 ${
-                mode === 'drill'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-extrabold transition md:px-3 ${mode === 'drill'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               <Sparkles className="h-3.5 w-3.5" />
               データ連動・無限ドリル
@@ -893,11 +890,10 @@ export function PracticeExamView({
                 setMode('minimock');
                 if (mockSet.length === 0) handleStartMiniMock();
               }}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-extrabold transition md:px-3 ${
-                mode === 'minimock'
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 font-extrabold transition md:px-3 ${mode === 'minimock'
                   ? 'bg-white text-indigo-700 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               <ListChecks className="h-3.5 w-3.5" />
               実戦ミニ模試（10問）
@@ -929,11 +925,10 @@ export function PracticeExamView({
                         if (q) setCurrentDrill(q);
                       }
                     }}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition ${
-                      isReviewQueueMode
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition ${isReviewQueueMode
                         ? 'border-rose-500 bg-rose-600 text-white'
                         : 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                    }`}
+                      }`}
                   >
                     ミス復習 ({missedDrills.length}問)
                   </button>
@@ -954,8 +949,8 @@ export function PracticeExamView({
                 <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-800">
                   {mockSubmitted
                     ? `得点: ${mockSummary.correct} / ${mockSummary.total}問（${Math.round(
-                        (mockSummary.correct / Math.max(1, mockSummary.total)) * 100,
-                      )}%）`
+                      (mockSummary.correct / Math.max(1, mockSummary.total)) * 100,
+                    )}%）`
                     : `解答済: ${mockSummary.answered} / ${mockSummary.total}問`}
                 </span>
                 <button
@@ -987,11 +982,10 @@ export function PracticeExamView({
                         setDrillGenre(g.id);
                         handleNextDrill(g.id, focusFilter);
                       }}
-                      className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
-                        !isReviewQueueMode && drillGenre === g.id
+                      className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${!isReviewQueueMode && drillGenre === g.id
                           ? 'border-indigo-600 bg-indigo-600 text-white'
                           : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                      }`}
+                        }`}
                     >
                       {g.label}
                     </button>
@@ -1065,7 +1059,7 @@ export function PracticeExamView({
                 <div
                   className={
                     currentDrill.choices.length >= 6 &&
-                    currentDrill.choices.every((c) => c.length <= 42)
+                      currentDrill.choices.every((c) => c.length <= 42)
                       ? 'mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2'
                       : 'mt-4 space-y-2'
                   }
@@ -1113,11 +1107,10 @@ export function PracticeExamView({
                 {drillChoice !== null && (
                   <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
                     <div
-                      className={`text-xs font-black ${
-                        drillChoice === currentDrill.correctIndex
+                      className={`text-xs font-black ${drillChoice === currentDrill.correctIndex
                           ? 'text-emerald-700'
                           : 'text-rose-700'
-                      }`}
+                        }`}
                     >
                       {drillChoice === currentDrill.correctIndex
                         ? '正解です'
@@ -1385,11 +1378,10 @@ export function PracticeExamView({
                               onClick={() =>
                                 setMockFlags((prev) => ({ ...prev, [curQ.id]: !prev[curQ.id] }))
                               }
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                                isFlag
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${isFlag
                                   ? 'border-amber-400 bg-amber-50 text-amber-800'
                                   : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                              }`}
+                                }`}
                             >
                               <Flag className="h-3 w-3" />
                               {isFlag ? '要確認済み' : 'あとで見直す'}
@@ -1413,7 +1405,7 @@ export function PracticeExamView({
                         <div
                           className={
                             curQ.choices.length >= 6 &&
-                            curQ.choices.every((c) => c.length <= 42)
+                              curQ.choices.every((c) => c.length <= 42)
                               ? 'mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2'
                               : 'mt-4 space-y-2'
                           }
@@ -1464,9 +1456,8 @@ export function PracticeExamView({
                         {mockSubmitted && (
                           <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
                             <div
-                              className={`text-xs font-black ${
-                                curAns === curQ.correctIndex ? 'text-emerald-700' : 'text-rose-700'
-                              }`}
+                              className={`text-xs font-black ${curAns === curQ.correctIndex ? 'text-emerald-700' : 'text-rose-700'
+                                }`}
                             >
                               {curAns === undefined
                                 ? `未回答（正解は ${CHOICE_LABELS[curQ.correctIndex] ?? curQ.correctIndex + 1}）`

@@ -355,6 +355,23 @@ def main() -> None:
         if not {0, 1, 2, 3}.issubset(idx_set):
             errors.append(f"mock_questions_v1.json の正解インデックスが分散していません: {sorted(idx_set)}")
 
+    # 国旗SVG（KAS を除く全239カ国・地域）の検証
+    flags_dir = DATA_DIR / "flags"
+    flag_ok_count = 0
+    expected_flag_isos = sorted(set(countries.keys()) - {"KAS"})
+    svg_tag_re = re.compile(r"<svg\b[^>]*>", re.IGNORECASE | re.DOTALL)
+    for f_iso in expected_flag_isos:
+        f_path = flags_dir / f"{f_iso}.svg"
+        if not f_path.exists() or f_path.stat().st_size == 0:
+            errors.append(f"国旗SVG欠落または空ファイル: {f_path.name}")
+            continue
+        txt = f_path.read_text(encoding="utf-8", errors="ignore")
+        m_svg = svg_tag_re.search(txt)
+        if not m_svg or "viewBox=" not in m_svg.group(0):
+            errors.append(f"国旗SVGに viewBox 属性がありません: {f_path.name}")
+            continue
+        flag_ok_count += 1
+
     if errors:
         print("VALIDATION FAILED:")
         for e in errors:
@@ -368,7 +385,8 @@ def main() -> None:
         f"geo_layers={len(layer_feats)}, plate_boundaries={len(plate_feats)}, "
         f"capitals={len(capitals_json['features'])}, volcanoes={len(volcanoes_json['features'])}, "
         f"places={len(places_json['places'])}, orogenic_zones={orogenic_zones}, "
-        f"time_sliders={len(time_sliders)}, photo_entries={len(photo_entries)}, mock_questions={len(mock_questions)}"
+        f"time_sliders={len(time_sliders)}, photo_entries={len(photo_entries)}, mock_questions={len(mock_questions)}, "
+        f"flags={flag_ok_count}"
     )
 
 
