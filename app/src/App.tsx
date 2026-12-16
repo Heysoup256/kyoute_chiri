@@ -55,6 +55,11 @@ import {
   searchCountries,
   type SearchFilterCriteria,
 } from './utils/search';
+import {
+  decodeSharedPayload,
+  SHARED_HASH_PREFIX,
+  type SharedPracticePayload,
+} from './utils/questionShare';
 
 const CountriesBasicSchema = z.object({
   schemaVersion: z.string(),
@@ -119,6 +124,7 @@ export function App() {
     pressureWind: false,
     season: 'avg',
     monsoon: false,
+    localWind: false,
     enso: false,
     ensoPhase: 'normal',
     cyclone: false,
@@ -145,6 +151,47 @@ export function App() {
   const recentRandomIso3sRef = useRef<string[]>([]);
   const diceTimerRef = useRef<number | null>(null);
   const practiceRef = useRef<PracticeExamHandle | null>(null);
+  const [pendingSharedPayload, setPendingSharedPayload] = useState<SharedPracticePayload | null>(
+    null,
+  );
+
+  // URLハッシュ (#shared_q=...) に含まれる共有問題・ミニ模試をデコードして練習モードへ読み込む
+  useEffect(() => {
+    let active = true;
+    const checkHash = async () => {
+      const h = window.location.hash;
+      if (!h.startsWith(SHARED_HASH_PREFIX)) return;
+      const token = h.slice(SHARED_HASH_PREFIX.length);
+      const payload = await decodeSharedPayload(token);
+      if (!active || !payload) return;
+      setPendingSharedPayload(payload);
+      setActiveView('practice');
+      try {
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + window.location.search,
+        );
+      } catch {
+        // ignore history error
+      }
+    };
+    void checkHash();
+    const onHashChange = () => {
+      void checkHash();
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      active = false;
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!pendingSharedPayload || !countriesData || !practiceRef.current) return;
+    practiceRef.current.openSharedPayload(pendingSharedPayload);
+    setPendingSharedPayload(null);
+  }, [pendingSharedPayload, countriesData]);
 
   const handleStartTargetedPractice = useCallback((filter: DrillFocusFilter) => {
     setReturnView(null);

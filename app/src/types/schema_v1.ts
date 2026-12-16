@@ -282,6 +282,42 @@ export interface PlaceEntry {
   skipPopup?: boolean;
 }
 
+export interface CountryPowerProfile {
+  year: string;
+  totalGenTwh?: number | null;
+  perCapitaKwh?: number | null;
+  coalPct: number;
+  gasPct: number;
+  oilPct: number;
+  hydroPct: number;
+  nuclearPct: number;
+  windSolarPct: number;
+  otherRenewPct: number;
+  fossilPct: number;
+  renewablesPct: number;
+  summaryNote?: string | null;
+}
+
+export interface CountryAgricultureProfile {
+  year: string;
+  agriculturalLandPct?: number | null;
+  arableHaPerPerson?: number | null;
+  worldRanks: {
+    item: string;
+    rank: number;
+    sharePct?: number | null;
+  }[];
+  summaryNote: string;
+}
+
+export interface CountryTourismProfile {
+  year: string;
+  arrivalsMan?: number | null;
+  worldRank?: number | null;
+  highlights: string[];
+  note: string;
+}
+
 export interface CountryData {
   iso3: string;
   nameJa: string;
@@ -300,6 +336,9 @@ export interface CountryData {
   examCheatSheet?: ExamCheatSheet;
   relations?: CountryRelation[];
   highlightVisuals?: HighlightVisual[];
+  powerProfile?: CountryPowerProfile;
+  agricultureProfile?: CountryAgricultureProfile;
+  tourismProfile?: CountryTourismProfile;
   examSummary: {
     rank: ImportanceRank;
     manualRankOverride?: ImportanceRank | null;
@@ -438,6 +477,7 @@ export interface ClimateOverlayState {
   pressureWind: boolean;
   season: SeasonalPhase;
   monsoon: boolean;
+  localWind: boolean;
   enso: boolean;
   ensoPhase: EnsoPhase;
   cyclone: boolean;

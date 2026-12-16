@@ -2,6 +2,7 @@ import { AlertTriangle, BarChart3, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { JapanDomesticStats } from '../../types/schema_v1';
 import { GuideChartCard } from './GuideChartCard';
+import { JapanPrefSymbolMap } from './JapanPrefSymbolMap';
 
 interface JapanDomesticStatsSectionProps {
   domesticStats: JapanDomesticStats | null | undefined;
@@ -49,6 +50,9 @@ export function JapanDomesticStatsSection({
 
   return (
     <div className="space-y-6">
+      {/* 0. 全47都道府県 統計図形表現図＆階級区分図マップ */}
+      <JapanPrefSymbolMap />
+
       {/* 1. 日本の構造比較グラフ群 */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

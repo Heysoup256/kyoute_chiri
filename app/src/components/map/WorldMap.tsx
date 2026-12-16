@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   CloudRainWind,
+  Compass,
   Layers,
   Palette,
   WifiOff,
@@ -29,6 +30,20 @@ import {
   RANK_FILL_COLORS,
 } from '../../utils/constants';
 import { CountryFlag } from '../common/CountryFlag';
+import {
+  WorldProjectionCanvas,
+  type CustomProjectionId,
+  type MapProjectionId,
+} from './WorldProjectionCanvas';
+
+const PROJECTION_OPTIONS: { id: MapProjectionId; label: string }[] = [
+  { id: 'mercator', label: 'メルカトル' },
+  { id: 'globe', label: '地球儀(3D)' },
+  { id: 'azimuthal_eq', label: '正距方位' },
+  { id: 'mollweide', label: 'モルワイデ' },
+  { id: 'sinusoidal', label: 'サンソン' },
+  { id: 'goode', label: 'グード' },
+];
 
 export interface ThematicGridData {
   width: number;
@@ -38,6 +53,7 @@ export interface ThematicGridData {
   elev: number[][];
   soil?: string[][];
   orogenic?: string[][];
+  popDensity?: number[][];
 }
 
 interface PopupPhotoInfo {
@@ -50,6 +66,40 @@ interface PopupSubLegendItem {
   label: string;
   color: string;
 }
+
+interface CycloneTrackItem {
+  id: string;
+  name: string;
+  year: number;
+  month: number;
+  basin: string;
+  maxWindKt: number;
+  minPresHpa: number | null;
+  cat: 0 | 1 | 2;
+  segments: number[][][];
+}
+
+interface CycloneTracksDataset {
+  schemaVersion: string;
+  source: string;
+  count: number;
+  tracks: CycloneTrackItem[];
+}
+
+type CycloneDecadeFilter = 'all' | '2020s' | '2010s' | '2000s' | '1990s' | '1980s';
+type CycloneBasinFilter = 'all' | 'WP' | 'HURR' | 'CYC';
+type CycloneCatFilter = 'all' | 'cat1plus' | 'cat2';
+type CycloneSeasonFilter = 'all' | 'jas' | 'ond' | 'jfm';
+
+const BASIN_LABEL_JA: Record<string, string> = {
+  WP: '北西太平洋（台風）',
+  NA: '北大西洋（ハリケーン）',
+  EP: '北東太平洋（ハリケーン）',
+  NI: '北インド洋（サイクロン）',
+  SI: '南インド洋（サイクロン）',
+  SP: '南太平洋（サイクロン）',
+  SA: '南大西洋',
+};
 
 interface WorldMapProps {
   countriesGeoJson: FeatureCollection<Geometry, GeoCountryProperties>;
@@ -138,6 +188,7 @@ const REGIONAL_RASTER_MODES = [
   'orogenic',
   'religion',
   'language',
+  'population_density',
 ] as const;
 
 const REGIONAL_RASTER_MODE_SET = new Set<string>(REGIONAL_RASTER_MODES);
@@ -178,6 +229,7 @@ const LINE_HIT_LAYERS = [
   'layer-river',
   'layer-ocean-current',
   ...PLATE_LAYER_IDS,
+  'cyclone-tracks-line',
   'phenom-wind-line',
 ] as const;
 
@@ -260,6 +312,9 @@ function buildPhenomFilter(
       ['==', ['get', 'season'], mSeason],
     ]);
   }
+  if (co.localWind) {
+    clauses.push(['==', ['get', 'phenomGroup'], 'local_wind']);
+  }
   if (co.enso) {
     clauses.push([
       'all',
@@ -284,7 +339,7 @@ function lookupThematicGrid(
   grid: ThematicGridData | null,
   lng: number,
   lat: number,
-): { koppen: string; precip: number; elev: number; soil: string; orogenic: string } | null {
+): { koppen: string; precip: number; elev: number; soil: string; orogenic: string; popDensity: number } | null {
   if (!grid) return null;
   const normLng = ((((lng + 180) % 360) + 360) % 360);
   const col = Math.min(grid.width - 1, Math.max(0, Math.floor(normLng)));
@@ -295,6 +350,7 @@ function lookupThematicGrid(
     elev: grid.elev[row]?.[col] ?? -9999,
     soil: grid.soil?.[row]?.[col] ?? '',
     orogenic: grid.orogenic?.[row]?.[col] ?? '',
+    popDensity: grid.popDensity?.[row]?.[col] ?? -1,
   };
 }
 
@@ -699,6 +755,103 @@ export function WorldMap({
     mobileBottomOffsetVhRef.current = mobileBottomOffsetVh;
   }, [mobileBottomOffsetVh]);
 
+  const [mapProjection, setMapProjection] = useState<MapProjectionId>('mercator');
+  const mapProjectionRef = useRef<MapProjectionId>(mapProjection);
+  useEffect(() => {
+    mapProjectionRef.current = mapProjection;
+  }, [mapProjection]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isStyleReadyRef.current) return;
+    if (mapProjection === 'mercator' || mapProjection === 'globe') {
+      try {
+        map.setProjection({ type: mapProjection === 'globe' ? 'globe' : 'mercator' });
+      } catch {
+        // Fallback silently on unsupported GPUs/environments
+      }
+    }
+  }, [mapProjection]);
+
+  // 実測過去45年分 (1980〜2024) 熱帯低気圧トラック（ON時にオンデマンド取得＋絞り込み）
+  const [cycloneTracksData, setCycloneTracksData] = useState<CycloneTracksDataset | null>(null);
+  const [cycloneFetchFailed, setCycloneFetchFailed] = useState<boolean>(false);
+  const cycloneFetchingRef = useRef<boolean>(false);
+  const [cycloneDecade, setCycloneDecade] = useState<CycloneDecadeFilter>('all');
+  const [cycloneBasin, setCycloneBasin] = useState<CycloneBasinFilter>('all');
+  const [cycloneCat, setCycloneCat] = useState<CycloneCatFilter>('all');
+  const [cycloneSeason, setCycloneSeason] = useState<CycloneSeasonFilter>('all');
+  const cycloneLoading = climateOverlay.cyclone && cycloneTracksData === null && !cycloneFetchFailed;
+
+  useEffect(() => {
+    if (!climateOverlay.cyclone || cycloneTracksData || cycloneFetchingRef.current) return;
+    let cancelled = false;
+    cycloneFetchingRef.current = true;
+    fetch(`${import.meta.env.BASE_URL}data/cyclone_tracks_v1.json`)
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('HTTP error'))))
+      .then((json: CycloneTracksDataset) => {
+        if (!cancelled) setCycloneTracksData(json);
+      })
+      .catch(() => {
+        if (!cancelled) setCycloneFetchFailed(true);
+      })
+      .finally(() => {
+        cycloneFetchingRef.current = false;
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [climateOverlay.cyclone, cycloneTracksData]);
+
+  const filteredCycloneGeoJson = useMemo<FeatureCollection<Geometry>>(() => {
+    if (!climateOverlay.cyclone || !cycloneTracksData) {
+      return { type: 'FeatureCollection', features: [] };
+    }
+    const features: Feature<Geometry>[] = [];
+    for (const tr of cycloneTracksData.tracks) {
+      if (cycloneDecade === '2020s' && tr.year < 2020) continue;
+      if (cycloneDecade === '2010s' && (tr.year < 2010 || tr.year >= 2020)) continue;
+      if (cycloneDecade === '2000s' && (tr.year < 2000 || tr.year >= 2010)) continue;
+      if (cycloneDecade === '1990s' && (tr.year < 1990 || tr.year >= 2000)) continue;
+      if (cycloneDecade === '1980s' && tr.year >= 1990) continue;
+
+      if (cycloneBasin === 'WP' && tr.basin !== 'WP') continue;
+      if (cycloneBasin === 'HURR' && tr.basin !== 'NA' && tr.basin !== 'EP') continue;
+      if (cycloneBasin === 'CYC' && tr.basin !== 'NI' && tr.basin !== 'SI' && tr.basin !== 'SP') continue;
+
+      if (cycloneCat === 'cat1plus' && tr.cat < 1) continue;
+      if (cycloneCat === 'cat2' && tr.cat < 2) continue;
+
+      if (cycloneSeason === 'jas' && (tr.month < 7 || tr.month > 9)) continue;
+      if (cycloneSeason === 'ond' && (tr.month < 10 || tr.month > 12)) continue;
+      if (cycloneSeason === 'jfm' && (tr.month < 1 || tr.month > 3)) continue;
+
+      features.push({
+        type: 'Feature',
+        properties: {
+          id: tr.id,
+          name: tr.name,
+          year: tr.year,
+          month: tr.month,
+          basin: tr.basin,
+          maxWindKt: tr.maxWindKt,
+          minPresHpa: tr.minPresHpa,
+          cat: tr.cat,
+        },
+        geometry: {
+          type: 'MultiLineString',
+          coordinates: tr.segments,
+        },
+      });
+    }
+    return { type: 'FeatureCollection', features };
+  }, [climateOverlay.cyclone, cycloneTracksData, cycloneDecade, cycloneBasin, cycloneCat, cycloneSeason]);
+
+  const filteredCycloneRef = useRef(filteredCycloneGeoJson);
+  useEffect(() => {
+    filteredCycloneRef.current = filteredCycloneGeoJson;
+  }, [filteredCycloneGeoJson]);
+
   const executeFlyToCountry = (iso3: string) => {
     const map = mapRef.current;
     const container = mapContainerRef.current;
@@ -856,6 +1009,10 @@ export function WorldMap({
         map.addSource('climate-phenomena-source', {
           type: 'geojson',
           data: climatePhenomenaGeoJsonRef.current as unknown as FeatureCollection,
+        });
+        map.addSource('cyclone-tracks-source', {
+          type: 'geojson',
+          data: filteredCycloneRef.current as unknown as FeatureCollection,
         });
         map.addSource('focus-place-source', {
           type: 'geojson',
@@ -1130,6 +1287,38 @@ export function WorldMap({
         });
 
         map.addLayer({
+          id: 'cyclone-tracks-line',
+          type: 'line',
+          source: 'cyclone-tracks-source',
+          layout: {
+            visibility: climateOverlayRef.current.cyclone ? 'visible' : 'none',
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': [
+              'match',
+              ['get', 'cat'],
+              2,
+              '#e11d48',
+              1,
+              '#f59e0b',
+              '#38bdf8',
+            ],
+            'line-width': [
+              'match',
+              ['get', 'cat'],
+              2,
+              1.6,
+              1,
+              1.15,
+              0.85,
+            ],
+            'line-opacity': 0.28,
+          },
+        });
+
+        map.addLayer({
           id: 'phenom-wind-line',
           type: 'line',
           source: 'climate-phenomena-source',
@@ -1141,6 +1330,8 @@ export function WorldMap({
               ['get', 'subtype'],
               'westerlies',
               '#0284c7',
+              'polar_easterlies',
+              '#6366f1',
               'trade',
               '#16a34a',
               'trade_normal',
@@ -1153,6 +1344,10 @@ export function WorldMap({
               '#e11d48',
               'monsoon_winter',
               '#2563eb',
+              'warm_local',
+              '#ea580c',
+              'cold_local',
+              '#4338ca',
               'typhoon',
               '#0369a1',
               'hurricane',
@@ -1161,8 +1356,16 @@ export function WorldMap({
               '#be185d',
               '#0f172a',
             ],
-            'line-width': 3.2,
-            'line-opacity': 0.92,
+            'line-width': [
+              'match',
+              ['get', 'phenomGroup'],
+              'local_wind',
+              3.2,
+              'monsoon',
+              3.0,
+              2.2,
+            ],
+            'line-opacity': 0.9,
           },
         });
 
@@ -1516,6 +1719,30 @@ export function WorldMap({
             map.setFeatureState({ source: 'countries-source', id: hoveredIdRef.current }, { hover: false });
             hoveredIdRef.current = null;
           }
+          if (colorModeRef.current === 'elevation') {
+            const gHit = lookupThematicGrid(thematicGridRef.current, e.lngLat.lng, e.lngLat.lat);
+            if (gHit && gHit.elev < 0 && gHit.elev > -9999) {
+              const depthAbs = Math.abs(gHit.elev);
+              const zoneLabel =
+                depthAbs <= 200
+                  ? '大陸棚（浅海）'
+                  : depthAbs <= 2000
+                    ? '大陸斜面・海台'
+                    : depthAbs <= 4000
+                      ? '海盆・海嶺帯'
+                      : depthAbs <= 6000
+                        ? '深海平原'
+                        : '海溝・超深海帯';
+              setHoveredInfo({
+                x: e.point.x,
+                y: e.point.y,
+                containerWidth: container.clientWidth,
+                title: `海域・海底水深（${zoneLabel}）`,
+                subtitle: `水深 約${depthAbs.toLocaleString()}m（標高換算 -${depthAbs.toLocaleString()}m）`,
+              });
+              return;
+            }
+          }
           setHoveredInfo(null);
           return;
         }
@@ -1562,7 +1789,10 @@ export function WorldMap({
               modeLabel = `地点年降水量 約${pVal ?? '-'}mm`;
             } else {
               const eVal = gHit && gHit.elev > -9999 ? gHit.elev : props.meanElevationM;
-              modeLabel = `地点標高 約${eVal ?? '-'}m`;
+              modeLabel =
+                eVal !== undefined && eVal < 0
+                  ? `海面下・水深 約${eVal}m`
+                  : `地点標高 約${eVal ?? '-'}m`;
             }
           } else if (cm === 'soil') {
             const regFeats = map.queryRenderedFeatures(e.point, {
@@ -1610,10 +1840,21 @@ export function WorldMap({
               modeLabel = props.languageFamilyMain ?? '-';
             }
           } else if (cm === 'population_density') {
-            modeLabel =
+            const gHit = lookupThematicGrid(thematicGridRef.current, e.lngLat.lng, e.lngLat.lat);
+            const meshVal = gHit && gHit.popDensity >= 0 ? gHit.popDensity : null;
+            const cAvg =
               props.populationDensity !== undefined && props.populationDensity >= 0
-                ? `人口密度：約${Number(props.populationDensity).toLocaleString()}人/km²`
-                : 'データなし';
+                ? Math.round(Number(props.populationDensity))
+                : null;
+            if (meshVal !== null && cAvg !== null) {
+              modeLabel = `地点密度：約${meshVal.toLocaleString()}人/km²（国平均 ${cAvg.toLocaleString()}人/km²）`;
+            } else if (meshVal !== null) {
+              modeLabel = `地点人口密度：約${meshVal.toLocaleString()}人/km²`;
+            } else if (cAvg !== null) {
+              modeLabel = `国平均人口密度：約${cAvg.toLocaleString()}人/km²`;
+            } else {
+              modeLabel = 'データなし';
+            }
           } else if (cm === 'gdp_per_capita') {
             modeLabel =
               props.gdpPerCapitaUsd !== undefined && props.gdpPerCapitaUsd >= 0
@@ -1663,6 +1904,23 @@ export function WorldMap({
             containerWidth: container.clientWidth,
             title: p.name ?? 'プレート境界',
             subtitle: `${p.boundaryTypeJa ?? ''}（クリックで詳細）`,
+          });
+        } else if (lid === 'cyclone-tracks-line') {
+          const p = top.properties as {
+            name?: string;
+            year?: number;
+            month?: number;
+            basin?: string;
+            maxWindKt?: number;
+            minPresHpa?: number | null;
+          };
+          const bLabel = (p.basin && BASIN_LABEL_JA[p.basin]) || p.basin || '熱帯低気圧';
+          setHoveredInfo({
+            x: e.point.x,
+            y: e.point.y,
+            containerWidth: container.clientWidth,
+            title: `${p.name ?? '熱帯低気圧'}（${p.year ?? ''}年${p.month ?? ''}月）`,
+            subtitle: `${bLabel} | 最大風速 ${p.maxWindKt ?? '-'}kt${p.minPresHpa ? ` / ${p.minPresHpa}hPa` : ''}`,
           });
         } else if (lid.startsWith('phenom-')) {
           const p = top.properties as { nameJa?: string };
@@ -1796,6 +2054,31 @@ export function WorldMap({
             'bg-red-50 text-red-700',
             p.name ?? 'プレート境界',
             p.description,
+          );
+          return;
+        }
+
+        if (lid === 'cyclone-tracks-line') {
+          const p = top.properties as {
+            name?: string;
+            year?: number;
+            month?: number;
+            basin?: string;
+            maxWindKt?: number;
+            minPresHpa?: number | null;
+            cat?: number;
+          };
+          const bLabel = (p.basin && BASIN_LABEL_JA[p.basin]) || '熱帯低気圧';
+          const ms = p.maxWindKt ? Math.round(p.maxWindKt * 0.5144) : null;
+          const catStr = p.cat === 2 ? '猛烈な勢力 (Cat3-5相当)' : p.cat === 1 ? '強い勢力 (Cat1-2相当)' : '熱帯暴風 (TS)';
+          openPopupDom(
+            map,
+            popupRef,
+            e.lngLat,
+            `${bLabel}｜NOAA実測進路`,
+            'bg-rose-100 text-rose-800',
+            `${p.name ?? 'Storm'} (${p.year ?? ''}年${p.month ?? ''}月)`,
+            `階級: ${catStr} / 最大風速: 約${p.maxWindKt ?? '-'}kt${ms ? ` (約${ms}m/s)` : ''}${p.minPresHpa ? ` / 最低中心気圧: ${p.minPresHpa}hPa` : ''}\n貿易風帯で西進したのち転向し偏西風に乗って北東（南半球では南東）へ移動する実測放物線軌道を確認できます。`,
           );
           return;
         }
@@ -2019,7 +2302,25 @@ export function WorldMap({
     if (map.getLayer('phenom-wind-line')) {
       map.setFilter('phenom-wind-line', fWind);
     }
+    if (map.getLayer('cyclone-tracks-line')) {
+      map.setLayoutProperty(
+        'cyclone-tracks-line',
+        'visibility',
+        climateOverlay.cyclone ? 'visible' : 'none',
+      );
+    }
   }, [climateOverlay]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !isStyleReadyRef.current) return;
+    const src = map.getSource('cyclone-tracks-source') as maplibregl.GeoJSONSource | undefined;
+    src?.setData(filteredCycloneGeoJson);
+    if (map.getLayer('cyclone-tracks-line')) {
+      const isDense = cycloneDecade === 'all' && cycloneCat === 'all';
+      map.setPaintProperty('cyclone-tracks-line', 'line-opacity', isDense ? 0.22 : 0.52);
+    }
+  }, [filteredCycloneGeoJson, cycloneDecade, cycloneCat]);
 
   // 地名・注目地域ジャンプ＆スマートビューポート・距離連動カメラ移動
   useEffect(() => {
@@ -2195,6 +2496,7 @@ export function WorldMap({
   const activeClimateCount =
     Number(climateOverlay.pressureWind) +
     Number(climateOverlay.monsoon) +
+    Number(climateOverlay.localWind) +
     Number(climateOverlay.enso) +
     Number(climateOverlay.cyclone);
 
@@ -2202,9 +2504,46 @@ export function WorldMap({
     <div className="relative h-full w-full overflow-hidden bg-blue-50">
       <div ref={mapContainerRef} className="h-full w-full" />
 
+      {/* 数学図法キャンバス（正距方位・モルワイデ・サンソン・グード選択時に重ね描画） */}
+      {mapProjection !== 'mercator' && mapProjection !== 'globe' && (
+        <div className="absolute inset-0 z-[6]">
+          <WorldProjectionCanvas
+            projection={mapProjection as CustomProjectionId}
+            countriesGeoJson={countriesGeoJson}
+            countriesData={countriesData}
+            mapColorMode={mapColorMode}
+            selectedIso3={selectedIso3}
+            highlightedIso3s={highlightedIso3s}
+            markedIso3s={markedIso3s}
+            onSelectCountry={onSelectCountry}
+          />
+        </div>
+      )}
+
+      {/* 上部中央（スマホは左上2段目）：図法切替バー */}
+      <div className="pointer-events-none absolute left-3 top-13 z-10 max-w-[calc(100%-56px)] md:left-1/2 md:top-3 md:-translate-x-1/2">
+        <div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 text-[11px] shadow-md backdrop-blur-xs">
+          <Compass className="ml-1 mr-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600 hidden sm:block" />
+          {PROJECTION_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setMapProjection(opt.id)}
+              className={`shrink-0 rounded-lg px-2 py-1 font-extrabold transition ${
+                mapProjection === opt.id
+                  ? 'bg-indigo-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* 検索／統計ランキングヒット中バナー（主題図色を消さず枠線ハイライト） */}
       {highlightedIso3s && (
-        <div className="absolute left-3 top-14 z-10 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full border border-cyan-400 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs md:left-1/2 md:top-3 md:max-w-lg md:-translate-x-1/2">
+        <div className="absolute left-3 top-24 z-10 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full border border-cyan-400 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs md:left-1/2 md:top-14 md:max-w-lg md:-translate-x-1/2">
           <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border-2 border-cyan-600 bg-cyan-200" />
           <span className="truncate">
             {highlightBannerLabel
@@ -2517,6 +2856,31 @@ export function WorldMap({
                     <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
                       <input
                         type="checkbox"
+                        checked={climateOverlay.localWind}
+                        onChange={() =>
+                          onChangeClimateOverlay({
+                            ...climateOverlay,
+                            localWind: !climateOverlay.localWind,
+                          })
+                        }
+                        className="h-3.5 w-3.5 rounded text-sky-600"
+                      />
+                      世界の局地風（フェーン・ボラ・やませ等）
+                    </label>
+                    {climateOverlay.localWind && (
+                      <div className="flex flex-wrap gap-2 pl-5 text-[10px] text-slate-600">
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-3 rounded-xs bg-orange-600" /> 温風・乾燥風
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <span className="h-2 w-3 rounded-xs bg-indigo-700" /> 寒冷おろし・冷風
+                        </span>
+                      </div>
+                    )}
+
+                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                      <input
+                        type="checkbox"
                         checked={climateOverlay.cyclone}
                         onChange={() =>
                           onChangeClimateOverlay({
@@ -2526,8 +2890,78 @@ export function WorldMap({
                         }
                         className="h-3.5 w-3.5 rounded text-sky-600"
                       />
-                      台風・ハリケーン・サイクロン
+                      台風・ハリケーン・サイクロン（1980〜2024実測）
                     </label>
+                    {climateOverlay.cyclone && (
+                      <div className="space-y-1.5 rounded-md border border-rose-100 bg-white/90 p-2 pl-2.5 text-[10px]">
+                        <div className="flex items-center justify-between font-bold text-slate-700">
+                          <span>
+                            {cycloneLoading
+                              ? 'NOAA 45年分進路データを読み込み中...'
+                              : `表示中: ${filteredCycloneGeoJson.features.length.toLocaleString()}件`}
+                          </span>
+                          <span className="text-[9.5px] font-normal text-slate-400">IBTrACS</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                          <select
+                            value={cycloneDecade}
+                            onChange={(e) => setCycloneDecade(e.target.value as CycloneDecadeFilter)}
+                            aria-label="発生年代"
+                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                          >
+                            <option value="all">全45年 (1980-2024)</option>
+                            <option value="2020s">2020〜2024年</option>
+                            <option value="2010s">2010〜2019年</option>
+                            <option value="2000s">2000〜2009年</option>
+                            <option value="1990s">1990〜1999年</option>
+                            <option value="1980s">1980〜1989年</option>
+                          </select>
+                          <select
+                            value={cycloneBasin}
+                            onChange={(e) => setCycloneBasin(e.target.value as CycloneBasinFilter)}
+                            aria-label="海域"
+                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                          >
+                            <option value="all">全海域</option>
+                            <option value="WP">台風 (北西太平洋)</option>
+                            <option value="HURR">ハリケーン (米・大西洋)</option>
+                            <option value="CYC">サイクロン (印・南太平洋)</option>
+                          </select>
+                          <select
+                            value={cycloneCat}
+                            onChange={(e) => setCycloneCat(e.target.value as CycloneCatFilter)}
+                            aria-label="勢力"
+                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                          >
+                            <option value="all">全勢力 (35kt〜)</option>
+                            <option value="cat1plus">強い以上 (64kt〜)</option>
+                            <option value="cat2">猛烈 (96kt〜)</option>
+                          </select>
+                          <select
+                            value={cycloneSeason}
+                            onChange={(e) => setCycloneSeason(e.target.value as CycloneSeasonFilter)}
+                            aria-label="発生月"
+                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                          >
+                            <option value="all">通年 (1〜12月)</option>
+                            <option value="jas">7〜9月（北半球夏）</option>
+                            <option value="ond">10〜12月（秋・台風後半）</option>
+                            <option value="jfm">1〜3月（南半球夏）</option>
+                          </select>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[9.5px] text-slate-600">
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-1.5 w-3 rounded bg-sky-400" /> TS
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-1.5 w-3 rounded bg-amber-500" /> Cat1-2
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <span className="h-1.5 w-3 rounded bg-rose-600" /> 猛烈(Cat3-5)
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2823,7 +3257,7 @@ function getFillColorExpr(colorMode: MapColorMode): maplibregl.ExpressionSpecifi
 }
 
 function getFillOpacityExpr(colorMode: MapColorMode): maplibregl.ExpressionSpecification {
-  if (colorMode === 'population_density' || colorMode === 'gdp_per_capita') {
+  if (colorMode === 'gdp_per_capita') {
     return ['case', ['boolean', ['feature-state', 'hover'], false], 0.85, 0.72];
   }
   if (REGIONAL_RASTER_MODE_SET.has(colorMode)) {

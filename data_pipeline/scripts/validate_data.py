@@ -372,6 +372,67 @@ def main() -> None:
             continue
         flag_ok_count += 1
 
+    # 海底水深・人口密度メッシュ・発電/農業/観光プロフィール・日本図形表現図・米国50州・台風45年データ検証
+    pop_png = DATA_DIR / "thematic_population_density_v1.png"
+    if not pop_png.exists() or pop_png.stat().st_size < 20_000:
+        errors.append("thematic_population_density_v1.png が存在しないか小さすぎます")
+    sea_depth_cells = 0
+    if thematic_grid_path.exists():
+        tgrid2 = json.loads(thematic_grid_path.read_text(encoding="utf-8"))
+        if not tgrid2.get("popDensity") or len(tgrid2["popDensity"]) != 180:
+            errors.append("thematic_grid_v1.json に popDensity (180行) が含まれていません")
+        sea_depth_cells = sum(
+            1
+            for r_idx, row_e in enumerate(tgrid2.get("elev", []))
+            for c_idx, v in enumerate(row_e)
+            if tgrid2.get("koppen", [[]])[r_idx][c_idx] == "" and v < 0 and v > -9999
+        )
+        if sea_depth_cells < 20_000:
+            errors.append(f"thematic_grid_v1.json の海域水深セル数が不足しています ({sea_depth_cells}<20000)")
+
+    power_cnt = sum(1 for c in countries.values() if c.get("powerProfile"))
+    ag_cnt = sum(1 for c in countries.values() if c.get("agricultureProfile"))
+    tour_cnt = sum(1 for c in countries.values() if c.get("tourismProfile"))
+    if power_cnt < 200 or ag_cnt < 200 or tour_cnt < 190:
+        errors.append(f"国別詳細プロフィールが不足しています (power={power_cnt}, ag={ag_cnt}, tour={tour_cnt})")
+
+    jp_map_path = DATA_DIR / "japan_pref_map_v1.json"
+    jp_pref_ind_cnt = 0
+    if jp_map_path.exists():
+        jpm = json.loads(jp_map_path.read_text(encoding="utf-8"))
+        jp_pref_ind_cnt = len(jpm.get("indicators", []))
+        if len(jpm.get("prefectures", [])) != 47 or jp_pref_ind_cnt < 25:
+            errors.append("japan_pref_map_v1.json の47都道府県または指標数(25以上)が不足しています")
+    else:
+        errors.append("japan_pref_map_v1.json が存在しません")
+
+    us_states_path = DATA_DIR / "us_states_v1.json"
+    us_states_cnt = 0
+    if us_states_path.exists():
+        uss = json.loads(us_states_path.read_text(encoding="utf-8"))
+        us_states_cnt = len(uss.get("states", []))
+        if us_states_cnt != 51:
+            errors.append(f"us_states_v1.json の州数が51ではありません ({us_states_cnt})")
+    else:
+        errors.append("us_states_v1.json が存在しません")
+
+    cyc_path = DATA_DIR / "cyclone_tracks_v1.json"
+    cyc_cnt = 0
+    if cyc_path.exists():
+        cyc = json.loads(cyc_path.read_text(encoding="utf-8"))
+        cyc_cnt = len(cyc.get("tracks", []))
+        if cyc_cnt < 3000:
+            errors.append(f"cyclone_tracks_v1.json のトラック数が不足しています ({cyc_cnt}<3000)")
+    else:
+        errors.append("cyclone_tracks_v1.json が存在しません")
+
+    phenom_fc = json.loads((DATA_DIR / "climate_phenomena_v1.geojson").read_text(encoding="utf-8"))
+    local_wind_cnt = sum(
+        1 for f in phenom_fc.get("features", []) if f.get("properties", {}).get("phenomGroup") == "local_wind"
+    )
+    if local_wind_cnt < 8:
+        errors.append(f"climate_phenomena_v1.geojson の局地風(local_wind)数が不足しています ({local_wind_cnt}<8)")
+
     if errors:
         print("VALIDATION FAILED:")
         for e in errors:
@@ -380,13 +441,14 @@ def main() -> None:
 
     print(
         f"VALIDATION PASSED! countries={len(countries)} (detailed={detailed_count}, basic={basic_count}, "
-        f"subnational={subnational_count}, cheatSheet={cheat_sheet_count}), "
+        f"subnational={subnational_count}, cheatSheet={cheat_sheet_count}, power={power_cnt}, ag={ag_cnt}, tour={tour_cnt}), "
         f"cities={total_cities}, questions={len(questions)}, geo_countries={len(geo_iso3_set)}, "
         f"geo_layers={len(layer_feats)}, plate_boundaries={len(plate_feats)}, "
         f"capitals={len(capitals_json['features'])}, volcanoes={len(volcanoes_json['features'])}, "
         f"places={len(places_json['places'])}, orogenic_zones={orogenic_zones}, "
         f"time_sliders={len(time_sliders)}, photo_entries={len(photo_entries)}, mock_questions={len(mock_questions)}, "
-        f"flags={flag_ok_count}"
+        f"flags={flag_ok_count}, sea_depth_cells={sea_depth_cells}, jp_pref_ind={jp_pref_ind_cnt}, "
+        f"us_states={us_states_cnt}, cyclone_tracks={cyc_cnt}, local_winds={local_wind_cnt}"
     )
 
 

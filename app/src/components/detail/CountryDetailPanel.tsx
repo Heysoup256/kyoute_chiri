@@ -18,11 +18,14 @@ import {
   Maximize2,
   Mountain,
   Navigation,
+  Plane,
   Sparkles,
   Star,
   Users,
   Utensils,
+  Wheat,
   X,
+  Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -1484,9 +1487,111 @@ export function CountryDetailPanel({
                     <HighlightVisualCard key={v.id} visual={v} />
                   ))}
 
-                <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-                  <div className="text-xs font-bold text-slate-500">ホイットルセー農牧業区分</div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {/* 発電・電源構成詳細カード（全213カ国対応） */}
+                {country.powerProfile && (() => {
+                  const p = country.powerProfile;
+                  const segments = [
+                    { label: '石炭', pct: p.coalPct, color: '#334155' },
+                    { label: '天然ガス', pct: p.gasPct, color: '#f97316' },
+                    { label: '石油等', pct: p.oilPct, color: '#a16207' },
+                    { label: '水力', pct: p.hydroPct, color: '#0284c7' },
+                    { label: '原子力', pct: p.nuclearPct, color: '#9333ea' },
+                    { label: '風力・太陽光', pct: p.windSolarPct, color: '#10b981' },
+                    { label: '地熱・他再エネ', pct: p.otherRenewPct, color: '#e11d48' },
+                  ].filter((s) => s.pct > 0);
+                  const sumPct = Math.max(1, segments.reduce((acc, s) => acc + s.pct, 0));
+
+                  return (
+                    <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-2xs">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                          <Zap className="h-4 w-4 text-amber-500" />
+                          発電・電源構成（{p.year}年）
+                        </span>
+                        <span className="text-[10px] text-slate-400">OWID / Ember</span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {p.totalGenTwh != null && (
+                          <div className="rounded-lg bg-slate-50 px-2 py-1.5">
+                            <div className="text-[10px] text-slate-500">総発電量</div>
+                            <div className="font-extrabold text-slate-900">
+                              {p.totalGenTwh.toLocaleString()} TWh
+                            </div>
+                          </div>
+                        )}
+                        {p.perCapitaKwh != null && (
+                          <div className="rounded-lg bg-slate-50 px-2 py-1.5">
+                            <div className="text-[10px] text-slate-500">1人あたり発電</div>
+                            <div className="font-extrabold text-slate-900">
+                              {p.perCapitaKwh.toLocaleString()} kWh
+                            </div>
+                          </div>
+                        )}
+                        <div className="rounded-lg bg-emerald-50/70 px-2 py-1.5">
+                          <div className="text-[10px] text-emerald-700">再エネ比率</div>
+                          <div className="font-extrabold text-emerald-900">{p.renewablesPct}%</div>
+                        </div>
+                        <div className="rounded-lg bg-orange-50/70 px-2 py-1.5">
+                          <div className="text-[10px] text-orange-700">火力（化石）</div>
+                          <div className="font-extrabold text-orange-900">{p.fossilPct}%</div>
+                        </div>
+                      </div>
+
+                      {segments.length > 0 && (
+                        <>
+                          <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                            {segments.map((seg) => (
+                              <div
+                                key={seg.label}
+                                title={`${seg.label}: ${seg.pct}%`}
+                                style={{
+                                  width: `${(seg.pct / sumPct) * 100}%`,
+                                  backgroundColor: seg.color,
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {segments.map((seg) => (
+                              <span
+                                key={seg.label}
+                                className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold text-slate-700"
+                              >
+                                <span
+                                  className="h-2 w-2 rounded-full"
+                                  style={{ backgroundColor: seg.color }}
+                                />
+                                {seg.label} {seg.pct}%
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+
+                      {p.summaryNote && (
+                        <p className="text-[11.5px] leading-relaxed text-slate-600">
+                          {p.summaryNote}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* 農業・農用地構造詳細カード */}
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                      <Wheat className="h-4 w-4 text-emerald-600" />
+                      農業構造・ホイットルセー区分
+                    </span>
+                    {country.agricultureProfile && (
+                      <span className="text-[10px] text-slate-400">
+                        FAO / OWID（{country.agricultureProfile.year}年）
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
                     {country.industry.whittleseyTypes.map((type) => (
                       <span
                         key={type}
@@ -1496,7 +1601,104 @@ export function CountryDetailPanel({
                       </span>
                     ))}
                   </div>
+                  {country.agricultureProfile && (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        {country.agricultureProfile.agriculturalLandPct != null && (
+                          <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                            <div className="text-[10px] text-slate-500">農用地率（対国土面積）</div>
+                            <div className="font-extrabold text-slate-900">
+                              {country.agricultureProfile.agriculturalLandPct}%
+                            </div>
+                          </div>
+                        )}
+                        {country.agricultureProfile.arableHaPerPerson != null && (
+                          <div className="rounded-lg bg-slate-50 px-2.5 py-1.5">
+                            <div className="text-[10px] text-slate-500">1人あたり耕地面積</div>
+                            <div className="font-extrabold text-slate-900">
+                              {country.agricultureProfile.arableHaPerPerson} ha
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {country.agricultureProfile.worldRanks.length > 0 && (
+                        <div>
+                          <div className="mb-1 text-[10.5px] font-bold text-slate-500">
+                            主要農林水産物 世界上位順位
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {country.agricultureProfile.worldRanks.map((wr) => (
+                              <span
+                                key={wr.item}
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/60 px-2 py-0.5 text-[10.5px] font-bold text-emerald-900"
+                              >
+                                <span className="rounded bg-emerald-600 px-1 py-0 text-[9.5px] text-white">
+                                  世界{wr.rank}位
+                                </span>
+                                {wr.item}
+                                {wr.sharePct != null && (
+                                  <span className="font-normal text-emerald-700">
+                                    ({wr.sharePct}%)
+                                  </span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <p className="text-[11.5px] leading-relaxed text-slate-600">
+                        {country.agricultureProfile.summaryNote}
+                      </p>
+                    </>
+                  )}
                 </div>
+
+                {/* 観光・インバウンド詳細カード */}
+                {country.tourismProfile && (
+                  <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3.5 text-xs shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                        <Plane className="h-4 w-4 text-violet-600" />
+                        観光・インバウンド構造（{country.tourismProfile.year}年）
+                      </span>
+                      {country.tourismProfile.worldRank && (
+                        <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10.5px] font-extrabold text-violet-800">
+                          国際観光客受入 世界{country.tourismProfile.worldRank}位
+                        </span>
+                      )}
+                    </div>
+
+                    {country.tourismProfile.arrivalsMan != null && (
+                      <div className="rounded-lg bg-violet-50/50 px-2.5 py-1.5">
+                        <span className="text-[10.5px] font-semibold text-violet-700">
+                          年間国際観光客到着数：
+                        </span>
+                        <span className="font-extrabold text-slate-900">
+                          約{Math.round(country.tourismProfile.arrivalsMan).toLocaleString()}万人
+                        </span>
+                      </div>
+                    )}
+
+                    {country.tourismProfile.highlights.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {country.tourismProfile.highlights.map((hl) => (
+                          <span
+                            key={hl}
+                            className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700"
+                          >
+                            {hl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-[11.5px] leading-relaxed text-slate-600">
+                      {country.tourismProfile.note}
+                    </p>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <h3 className="text-xs font-bold text-slate-500">農産物・特産品</h3>

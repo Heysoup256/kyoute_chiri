@@ -1,5 +1,5 @@
 import { MapPin, Navigation } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   PlaceEntry,
   PlaceSubFeature,
@@ -8,6 +8,7 @@ import type {
   SubnationalZone,
 } from '../../types/schema_v1';
 import { SubnationalDiagram } from './SubnationalDiagrams';
+import { UsStatesExplorer } from './UsStatesExplorer';
 
 interface SubnationalRegionTabProps {
   iso3: string;
@@ -104,6 +105,7 @@ export function SubnationalRegionTab({
   onClearSubnationalOverlay,
 }: SubnationalRegionTabProps) {
   const shortName = countryNameJa.split('（')[0];
+  const [usaView, setUsaView] = useState<'zones' | 'states'>('zones');
 
   // 国内地域タブが開かれている間は地域区分ポリゴンと主要境界線を地図上に常時表示し、離れたら解除
   useEffect(() => {
@@ -170,7 +172,38 @@ export function SubnationalRegionTab({
 
   return (
     <div className="space-y-4">
-      {/* 国内の地域差・境界線 サマリー */}
+      {iso3 === 'USA' && (
+        <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setUsaView('zones')}
+            className={`rounded-lg px-2.5 py-1.5 font-extrabold transition ${
+              usaView === 'zones'
+                ? 'bg-white text-indigo-700 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            6大地域区分＆境界線
+          </button>
+          <button
+            type="button"
+            onClick={() => setUsaView('states')}
+            className={`rounded-lg px-2.5 py-1.5 font-extrabold transition ${
+              usaView === 'states'
+                ? 'bg-white text-indigo-700 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            全50州＋DC 詳細マップ
+          </button>
+        </div>
+      )}
+
+      {iso3 === 'USA' && usaView === 'states' ? (
+        <UsStatesExplorer onFocusPlace={onFocusPlace} />
+      ) : (
+        <>
+          {/* 国内の地域差・境界線 サマリー */}
       <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
         <div className="text-[11px] font-bold text-indigo-700">国内の地域差・境界線</div>
         <h3 className="mt-1 text-sm font-extrabold text-slate-900">{subnational.headline}</h3>
@@ -324,6 +357,8 @@ export function SubnationalRegionTab({
           </div>
         ))}
       </section>
+        </>
+      )}
     </div>
   );
 }
