@@ -125,6 +125,7 @@ interface WorldMapProps {
   flyToCountryRequest?: { iso3: string; nonce: number } | null;
   highlightBannerLabel?: string | null;
   mobileBottomOffsetVh?: number;
+  hasReturnBanner?: boolean;
   onClearFocusedPlace: () => void;
   onClearSearchHighlight?: () => void;
   onSelectCountry: (iso3: string, fallbackNameEn?: string) => void;
@@ -622,6 +623,7 @@ export function WorldMap({
   flyToCountryRequest,
   highlightBannerLabel,
   mobileBottomOffsetVh = 0,
+  hasReturnBanner = false,
   onClearFocusedPlace,
   onClearSearchHighlight,
   onSelectCountry,
@@ -638,11 +640,23 @@ export function WorldMap({
 
   const [hoveredInfo, setHoveredInfo] = useState<HoveredInfo | null>(null);
   const [isFallbackMode, setIsFallbackMode] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 768 : false,
-  );
+  const [controlsState, setControlsState] = useState<{ open: boolean; forIso3: string | null }>({
+    open: false,
+    forIso3: selectedIso3,
+  });
+  const controlsOpen = controlsState.open && controlsState.forIso3 === selectedIso3;
+  const setControlsOpen = (next: boolean | ((v: boolean) => boolean)) => {
+    setControlsState((prev) => {
+      const cur = prev.open && prev.forIso3 === selectedIso3;
+      return {
+        open: typeof next === 'function' ? next(cur) : next,
+        forIso3: selectedIso3,
+      };
+    });
+  };
   const controlsOpenRef = useRef(controlsOpen);
   const [climateMenuOpen, setClimateMenuOpen] = useState<boolean>(false);
+  const [projectionMenuOpen, setProjectionMenuOpen] = useState<boolean>(false);
   const [showGraticule, setShowGraticule] = useState<boolean>(true);
   const showGraticuleRef = useRef(showGraticule);
   const [edgeTicks, setEdgeTicks] = useState<EdgeTickState>({
@@ -890,20 +904,20 @@ export function WorldMap({
         const isMobile = c.clientWidth < 768;
         const padding = isMobile
           ? {
-              top: 48,
-              left: 24,
-              right: 24,
-              bottom: Math.min(
-                Math.round(c.clientHeight * 0.62),
-                Math.round((window.innerHeight * mobileBottomOffsetVhRef.current) / 100) + 12,
-              ),
-            }
+            top: 48,
+            left: 24,
+            right: 24,
+            bottom: Math.min(
+              Math.round(c.clientHeight * 0.62),
+              Math.round((window.innerHeight * mobileBottomOffsetVhRef.current) / 100) + 12,
+            ),
+          }
           : {
-              top: 48,
-              bottom: 40,
-              left: controlsOpenRef.current ? 310 : 40,
-              right: 40,
-            };
+            top: 48,
+            bottom: 40,
+            left: controlsOpenRef.current ? 310 : 40,
+            right: 40,
+          };
 
         m.flyTo({
           center: [bestLng, target.lat],
@@ -2492,6 +2506,7 @@ export function WorldMap({
 
   const activeModeMeta =
     MAP_COLOR_MODES.find((m) => m.id === mapColorMode) ?? MAP_COLOR_MODES[0];
+  const isCustomProjection = mapProjection !== 'mercator' && mapProjection !== 'globe';
 
   const activeClimateCount =
     Number(climateOverlay.pressureWind) +
@@ -2504,46 +2519,28 @@ export function WorldMap({
     <div className="relative h-full w-full overflow-hidden bg-blue-50">
       <div ref={mapContainerRef} className="h-full w-full" />
 
-      {/* 数学図法キャンバス（正距方位・モルワイデ・サンソン・グード選択時に重ね描画） */}
-      {mapProjection !== 'mercator' && mapProjection !== 'globe' && (
+      {/* 数学図法キャンバス（正距方位・モルワイデ・サンソン・グード選択時は図法紹介ビューとして重ね描画） */}
+      {isCustomProjection && (
         <div className="absolute inset-0 z-[6]">
           <WorldProjectionCanvas
             projection={mapProjection as CustomProjectionId}
             countriesGeoJson={countriesGeoJson}
             countriesData={countriesData}
-            mapColorMode={mapColorMode}
             selectedIso3={selectedIso3}
-            highlightedIso3s={highlightedIso3s}
-            markedIso3s={markedIso3s}
+            mobileBottomOffsetVh={mobileBottomOffsetVh}
+            onChangeProjection={(next) => setMapProjection(next)}
+            onCloseProjection={() => setMapProjection('mercator')}
             onSelectCountry={onSelectCountry}
           />
         </div>
       )}
 
-      {/* 上部中央（スマホは左上2段目）：図法切替バー */}
-      <div className="pointer-events-none absolute left-3 top-13 z-10 max-w-[calc(100%-56px)] md:left-1/2 md:top-3 md:-translate-x-1/2">
-        <div className="pointer-events-auto inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-xl border border-slate-200 bg-white/95 p-1 text-[11px] shadow-md backdrop-blur-xs">
-          <Compass className="ml-1 mr-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600 hidden sm:block" />
-          {PROJECTION_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setMapProjection(opt.id)}
-              className={`shrink-0 rounded-lg px-2 py-1 font-extrabold transition ${
-                mapProjection === opt.id
-                  ? 'bg-indigo-600 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* 検索／統計ランキングヒット中バナー（主題図色を消さず枠線ハイライト） */}
-      {highlightedIso3s && (
-        <div className="absolute left-3 top-24 z-10 flex max-w-[calc(100%-24px)] items-center gap-2 rounded-full border border-cyan-400 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs md:left-1/2 md:top-14 md:max-w-lg md:-translate-x-1/2">
+      {!isCustomProjection && highlightedIso3s && (
+        <div
+          className={`absolute left-3 z-10 flex max-w-[calc(100%-60px)] items-center gap-2 rounded-full border border-cyan-400 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-md backdrop-blur-xs md:left-1/2 md:max-w-lg md:-translate-x-1/2 ${hasReturnBanner ? 'top-24 md:top-14' : 'top-14 md:top-3'
+            }`}
+        >
           <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full border-2 border-cyan-600 bg-cyan-200" />
           <span className="truncate">
             {highlightBannerLabel
@@ -2554,7 +2551,7 @@ export function WorldMap({
             <button
               type="button"
               onClick={onClearSearchHighlight}
-              className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+              className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
               aria-label="検索ハイライトを解除"
             >
               <X className="h-3 w-3" />
@@ -2564,45 +2561,46 @@ export function WorldMap({
         </div>
       )}
 
-      {/* 右端：赤道・緯度目盛り（glyphs非依存のDOM表示） */}
-      {edgeTicks.latTicks.map((t) => (
-        <div
-          key={t.key}
-          style={{ top: `${t.topPx}px` }}
-          className={`pointer-events-none absolute right-1.5 z-10 -translate-y-1/2 rounded px-1.5 py-0.5 font-mono text-[9.5px] leading-none shadow-2xs ${t.isEquator
-            ? 'bg-rose-600/90 font-extrabold text-white'
-            : t.isSpecial
-              ? 'border border-amber-300/80 bg-amber-50/90 font-semibold text-amber-800'
-              : 'border border-slate-300/70 bg-white/85 font-semibold text-slate-600'
-            }`}
-        >
-          {t.label}
-        </div>
-      ))}
+      {/* 右端：赤道・緯度目盛り（メルカトル図法のみ） */}
+      {mapProjection === 'mercator' &&
+        edgeTicks.latTicks.map((t) => (
+          <div
+            key={t.key}
+            style={{ top: `${t.topPx}px` }}
+            className={`pointer-events-none absolute right-1.5 z-10 -translate-y-1/2 rounded px-1.5 py-0.5 font-mono text-[9.5px] leading-none shadow-2xs ${t.isEquator
+              ? 'bg-rose-600/90 font-extrabold text-white'
+              : t.isSpecial
+                ? 'border border-amber-300/80 bg-amber-50/90 font-semibold text-amber-800'
+                : 'border border-slate-300/70 bg-white/85 font-semibold text-slate-600'
+              }`}
+          >
+            {t.label}
+          </div>
+        ))}
 
-      {/* 下端（スマホでボトムシート表示時はシート直上）：経度目盛り */}
-      {edgeTicks.lngTicks.map((t) => (
-        <div
-          key={t.key}
-          style={{
-            left: `${t.leftPx}px`,
-            '--lng-bottom': mobileBottomOffsetVh > 0 ? `calc(${mobileBottomOffsetVh}vh + 6px)` : '4px',
-          } as React.CSSProperties}
-          className={`pointer-events-none absolute bottom-[var(--lng-bottom)] z-10 -translate-x-1/2 rounded px-1.5 py-0.5 font-mono text-[9.5px] leading-none shadow-2xs md:bottom-1 ${t.isPrime
-            ? 'border border-slate-400/80 bg-white/92 font-extrabold text-slate-800'
-            : 'border border-slate-300/70 bg-white/85 font-semibold text-slate-600'
-            }`}
-        >
-          {t.label}
-        </div>
-      ))}
+      {/* 下端（スマホでボトムシート表示時はシート直上）：経度目盛り（メルカトル図法のみ） */}
+      {mapProjection === 'mercator' &&
+        edgeTicks.lngTicks.map((t) => (
+          <div
+            key={t.key}
+            style={{
+              left: `${t.leftPx}px`,
+              '--lng-bottom': mobileBottomOffsetVh > 0 ? `calc(${mobileBottomOffsetVh}vh + 6px)` : '4px',
+            } as React.CSSProperties}
+            className={`pointer-events-none absolute bottom-[var(--lng-bottom)] z-10 -translate-x-1/2 rounded px-1.5 py-0.5 font-mono text-[9.5px] leading-none shadow-2xs md:bottom-1 ${t.isPrime
+              ? 'border border-slate-400/80 bg-white/92 font-extrabold text-slate-800'
+              : 'border border-slate-300/70 bg-white/85 font-semibold text-slate-600'
+              }`}
+          >
+            {t.label}
+          </div>
+        ))}
 
       {/* ホバーツールチップ（デスクトップ用） */}
       {hoveredInfo && (
         <div
-          className={`pointer-events-none absolute z-10 hidden rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs md:block ${
-            hoveredInfo.description ? 'max-w-[330px]' : 'max-w-[260px]'
-          }`}
+          className={`pointer-events-none absolute z-10 hidden rounded-lg border border-slate-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs md:block ${hoveredInfo.description ? 'max-w-[330px]' : 'max-w-[260px]'
+            }`}
           style={{
             left: Math.max(
               8,
@@ -2612,8 +2610,8 @@ export function WorldMap({
               ),
             ),
             ...(hoveredInfo.description &&
-            hoveredInfo.containerHeight &&
-            hoveredInfo.y > hoveredInfo.containerHeight * 0.56
+              hoveredInfo.containerHeight &&
+              hoveredInfo.y > hoveredInfo.containerHeight * 0.56
               ? { top: Math.max(8, hoveredInfo.y - 12), transform: 'translateY(-100%)' }
               : hoveredInfo.description
                 ? { top: Math.max(8, hoveredInfo.y + 14) }
@@ -2648,81 +2646,122 @@ export function WorldMap({
         </div>
       )}
 
-      {/* 左上：レイヤー＆主題図折りたたみパネル */}
-      <div className="absolute left-3 top-3 z-10 max-w-[260px] md:max-w-[300px]">
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-lg backdrop-blur-xs">
-          <button
-            type="button"
-            onClick={() => setControlsOpen((v) => !v)}
-            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Layers className="h-4 w-4 text-indigo-600" />
-              地図レイヤー・主題図
-            </span>
-            {controlsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </button>
+      {/* 左上：レイヤー＆主題図コンパクトピル＆折りたたみパネル（カスタム図法紹介時は非表示） */}
+      {!isCustomProjection && (
+      <div
+        className={`absolute left-2.5 top-2.5 md:left-3 md:top-3 ${controlsOpen ? 'z-20' : 'z-10'
+          }`}
+      >
+        <div className="flex items-center gap-1.5">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-md backdrop-blur-xs">
+            <button
+              type="button"
+              onClick={() => setControlsOpen((v) => !v)}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 md:px-3 md:py-2 md:text-xs"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 text-indigo-600 md:h-4 md:w-4" />
+              <span>レイヤー・主題図</span>
+              <span className="max-w-[76px] truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                {activeModeMeta.shortLabel}
+              </span>
+              {controlsOpen ? (
+                <ChevronUp className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5 md:h-4 md:w-4" />
+              )}
+            </button>
+          </div>
+          {mapProjection === 'globe' && (
+            <button
+              type="button"
+              onClick={() => setMapProjection('mercator')}
+              className="rounded-xl border border-slate-200 bg-white/95 px-2 py-1.5 text-[10.5px] font-extrabold text-slate-700 shadow-md backdrop-blur-xs hover:bg-slate-50 md:py-2 md:text-[11px]"
+            >
+              平面に戻す
+            </button>
+          )}
+        </div>
 
-          {controlsOpen && (
-            <div className="max-h-[72vh] space-y-3 overflow-y-auto border-t border-slate-200 p-3 text-xs">
-              {/* 主題図・塗り分けモード */}
-              <div>
-                <div className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-slate-500">
-                  <Palette className="h-3.5 w-3.5 text-indigo-500" />
-                  主題図・色分け表示
-                </div>
-                <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-[11px]">
-                  {MAP_COLOR_MODES.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onChangeMapColorMode(opt.id)}
-                      className={`rounded-md px-1 py-1 font-bold transition ${mapColorMode === opt.id
-                        ? 'bg-white text-indigo-700 shadow-2xs'
-                        : 'text-slate-600 hover:text-slate-900'
-                        }`}
-                    >
-                      {opt.shortLabel}
-                    </button>
-                  ))}
-                </div>
-
-                {highlightedIso3s && (
-                  <div className="mt-2 flex items-center justify-between gap-1.5 rounded bg-cyan-50 px-2 py-1 text-[11px] font-bold text-cyan-800">
-                    <span className="flex items-center gap-1.5">
-                      <span className="inline-block h-2.5 w-2.5 rounded-xs border border-cyan-600 bg-cyan-200" />
-                      枠線ハイライト: {highlightedIso3s.length}件
-                    </span>
-                    {onClearSearchHighlight && (
+        {controlsOpen && (
+          <>
+            <div
+              className="fixed inset-0 z-40 bg-slate-900/20 md:hidden"
+              onClick={() => setControlsOpen(false)}
+            />
+            <div className="fixed left-2.5 right-2.5 top-14 z-50 flex max-h-[72vh] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-xl backdrop-blur-xs md:static md:mt-1.5 md:w-[300px]">
+              <div className="flex items-center justify-between border-b border-slate-100 px-3 py-2 md:hidden">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                  <Layers className="h-3.5 w-3.5 text-indigo-600" />
+                  レイヤー・主題図設定
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setControlsOpen(false)}
+                  aria-label="設定パネルを閉じる"
+                  className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="space-y-3 overflow-y-auto p-3 text-xs">
+                {/* 主題図・塗り分けモード */}
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1 text-[11px] font-bold text-slate-500">
+                    <Palette className="h-3.5 w-3.5 text-indigo-500" />
+                    主題図・色分け表示
+                  </div>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1 text-[11px]">
+                    {MAP_COLOR_MODES.map((opt) => (
                       <button
+                        key={opt.id}
                         type="button"
-                        onClick={onClearSearchHighlight}
-                        className="rounded bg-white px-1.5 py-0.5 text-[10px] text-cyan-700 hover:bg-cyan-100"
+                        onClick={() => onChangeMapColorMode(opt.id)}
+                        className={`rounded-md px-1 py-1 font-bold transition ${mapColorMode === opt.id
+                          ? 'bg-white text-indigo-700 shadow-2xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                          }`}
                       >
-                        解除
+                        {opt.shortLabel}
                       </button>
-                    )}
+                    ))}
                   </div>
-                )}
-                <div className="mt-2 space-y-1.5">
-                  <div className="text-[10px] leading-snug text-slate-500">
-                    {activeModeMeta.subtitle}
-                  </div>
-                  {activeModeMeta.legend.length > 0 && (
-                    <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] text-slate-700">
-                      {activeModeMeta.legend.map((item) => (
-                        <div key={item.label} className="flex min-w-0 items-center gap-1.5">
-                          <span
-                            className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs border border-black/15"
-                            style={{ backgroundColor: item.color }}
-                          />
-                          <span className="truncate">{item.label}</span>
-                        </div>
-                      ))}
+
+                  {highlightedIso3s && (
+                    <div className="mt-2 flex items-center justify-between gap-1.5 rounded bg-cyan-50 px-2 py-1 text-[11px] font-bold text-cyan-800">
+                      <span className="flex items-center gap-1.5">
+                        <span className="inline-block h-2.5 w-2.5 rounded-xs border border-cyan-600 bg-cyan-200" />
+                        枠線ハイライト: {highlightedIso3s.length}件
+                      </span>
+                      {onClearSearchHighlight && (
+                        <button
+                          type="button"
+                          onClick={onClearSearchHighlight}
+                          className="rounded bg-white px-1.5 py-0.5 text-[10px] text-cyan-700 hover:bg-cyan-100"
+                        >
+                          解除
+                        </button>
+                      )}
                     </div>
                   )}
+                  <div className="mt-2 space-y-1.5">
+                    <div className="text-[10px] leading-snug text-slate-500">
+                      {activeModeMeta.subtitle}
+                    </div>
+                    {activeModeMeta.legend.length > 0 && (
+                      <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] text-slate-700">
+                        {activeModeMeta.legend.map((item) => (
+                          <div key={item.label} className="flex min-w-0 items-center gap-1.5">
+                            <span
+                              className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs border border-black/15"
+                              style={{ backgroundColor: item.color }}
+                            />
+                            <span className="truncate">{item.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
               {/* 気象・大気大循環オーバーレイ（困ったときに重ね表示） */}
               <div className="border-t border-slate-100 pt-2">
@@ -2747,297 +2786,378 @@ export function WorldMap({
                   )}
                 </button>
 
-                {climateMenuOpen && (
-                  <div className="mt-2 space-y-2 rounded-lg border border-sky-100 bg-sky-50/40 p-2">
-                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={climateOverlay.pressureWind}
-                        onChange={() =>
-                          onChangeClimateOverlay({
-                            ...climateOverlay,
-                            pressureWind: !climateOverlay.pressureWind,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded text-sky-600"
-                      />
-                      高圧帯・低圧帯・偏西風・貿易風
-                    </label>
-
-                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={climateOverlay.monsoon}
-                        onChange={() =>
-                          onChangeClimateOverlay({
-                            ...climateOverlay,
-                            monsoon: !climateOverlay.monsoon,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded text-sky-600"
-                      />
-                      モンスーン（夏・冬の季節風）
-                    </label>
-
-                    {(climateOverlay.pressureWind || climateOverlay.monsoon) && (
-                      <div className="pl-5">
-                        <div className="mb-1 text-[10px] font-bold text-slate-500">
-                          季節位置の切替（南北移動）
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 rounded bg-white p-0.5 text-[10.5px]">
-                          {(
-                            [
-                              { id: 'jan', label: '1月（北冬）' },
-                              { id: 'avg', label: '春秋平均' },
-                              { id: 'jul', label: '7月（北夏）' },
-                            ] as { id: SeasonalPhase; label: string }[]
-                          ).map((s) => (
-                            <button
-                              key={s.id}
-                              type="button"
-                              onClick={() =>
-                                onChangeClimateOverlay({ ...climateOverlay, season: s.id })
+                      {climateMenuOpen && (
+                        <div className="mt-2 space-y-2 rounded-lg border border-sky-100 bg-sky-50/40 p-2">
+                          <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={climateOverlay.pressureWind}
+                              onChange={() =>
+                                onChangeClimateOverlay({
+                                  ...climateOverlay,
+                                  pressureWind: !climateOverlay.pressureWind,
+                                })
                               }
-                              className={`rounded py-1 font-bold ${climateOverlay.season === s.id
-                                ? 'bg-sky-600 text-white'
-                                : 'text-slate-600 hover:bg-slate-100'
-                                }`}
-                            >
-                              {s.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                              className="h-3.5 w-3.5 rounded text-sky-600"
+                            />
+                            高圧帯・低圧帯・偏西風・貿易風
+                          </label>
 
-                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={climateOverlay.enso}
-                        onChange={() =>
-                          onChangeClimateOverlay({
-                            ...climateOverlay,
-                            enso: !climateOverlay.enso,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded text-sky-600"
-                      />
-                      エルニーニョ／ラニーニャ現象
-                    </label>
-
-                    {climateOverlay.enso && (
-                      <div className="pl-5">
-                        <div className="grid grid-cols-3 gap-1 rounded bg-white p-0.5 text-[10px]">
-                          {(
-                            [
-                              { id: 'normal', label: '平常時' },
-                              { id: 'elnino', label: 'エルニーニョ' },
-                              { id: 'lanina', label: 'ラニーニャ' },
-                            ] as { id: EnsoPhase; label: string }[]
-                          ).map((p) => (
-                            <button
-                              key={p.id}
-                              type="button"
-                              onClick={() =>
-                                onChangeClimateOverlay({ ...climateOverlay, ensoPhase: p.id })
+                          <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={climateOverlay.monsoon}
+                              onChange={() =>
+                                onChangeClimateOverlay({
+                                  ...climateOverlay,
+                                  monsoon: !climateOverlay.monsoon,
+                                })
                               }
-                              className={`rounded py-1 font-bold ${climateOverlay.ensoPhase === p.id
-                                ? 'bg-orange-500 text-white'
-                                : 'text-slate-600 hover:bg-slate-100'
-                                }`}
+                              className="h-3.5 w-3.5 rounded text-sky-600"
+                            />
+                            モンスーン（夏・冬の季節風）
+                          </label>
+
+                          {(climateOverlay.pressureWind || climateOverlay.monsoon) && (
+                            <div className="pl-5">
+                              <div className="mb-1 text-[10px] font-bold text-slate-500">
+                                季節位置の切替（南北移動）
+                              </div>
+                              <div className="grid grid-cols-3 gap-1 rounded bg-white p-0.5 text-[10.5px]">
+                                {(
+                                  [
+                                    { id: 'jan', label: '1月（北冬）' },
+                                    { id: 'avg', label: '春秋平均' },
+                                    { id: 'jul', label: '7月（北夏）' },
+                                  ] as { id: SeasonalPhase; label: string }[]
+                                ).map((s) => (
+                                  <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() =>
+                                      onChangeClimateOverlay({ ...climateOverlay, season: s.id })
+                                    }
+                                    className={`rounded py-1 font-bold ${climateOverlay.season === s.id
+                                      ? 'bg-sky-600 text-white'
+                                      : 'text-slate-600 hover:bg-slate-100'
+                                      }`}
+                                  >
+                                    {s.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={climateOverlay.enso}
+                              onChange={() =>
+                                onChangeClimateOverlay({
+                                  ...climateOverlay,
+                                  enso: !climateOverlay.enso,
+                                })
+                              }
+                              className="h-3.5 w-3.5 rounded text-sky-600"
+                            />
+                            エルニーニョ／ラニーニャ現象
+                          </label>
+
+                          {climateOverlay.enso && (
+                            <div className="pl-5">
+                              <div className="grid grid-cols-3 gap-1 rounded bg-white p-0.5 text-[10px]">
+                                {(
+                                  [
+                                    { id: 'normal', label: '平常時' },
+                                    { id: 'elnino', label: 'エルニーニョ' },
+                                    { id: 'lanina', label: 'ラニーニャ' },
+                                  ] as { id: EnsoPhase; label: string }[]
+                                ).map((p) => (
+                                  <button
+                                    key={p.id}
+                                    type="button"
+                                    onClick={() =>
+                                      onChangeClimateOverlay({ ...climateOverlay, ensoPhase: p.id })
+                                    }
+                                    className={`rounded py-1 font-bold ${climateOverlay.ensoPhase === p.id
+                                      ? 'bg-orange-500 text-white'
+                                      : 'text-slate-600 hover:bg-slate-100'
+                                      }`}
+                                  >
+                                    {p.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={climateOverlay.localWind}
+                              onChange={() =>
+                                onChangeClimateOverlay({
+                                  ...climateOverlay,
+                                  localWind: !climateOverlay.localWind,
+                                })
+                              }
+                              className="h-3.5 w-3.5 rounded text-sky-600"
+                            />
+                            世界の局地風（フェーン・ボラ・やませ等）
+                          </label>
+                          {climateOverlay.localWind && (
+                            <div className="flex flex-wrap gap-2 pl-5 text-[10px] text-slate-600">
+                              <span className="inline-flex items-center gap-1">
+                                <span className="h-2 w-3 rounded-xs bg-orange-600" /> 温風・乾燥風
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <span className="h-2 w-3 rounded-xs bg-indigo-700" /> 寒冷おろし・冷風
+                              </span>
+                            </div>
+                          )}
+
+                          <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={climateOverlay.cyclone}
+                              onChange={() =>
+                                onChangeClimateOverlay({
+                                  ...climateOverlay,
+                                  cyclone: !climateOverlay.cyclone,
+                                })
+                              }
+                              className="h-3.5 w-3.5 rounded text-sky-600"
+                            />
+                            台風・ハリケーン・サイクロン（1980〜2024実測）
+                          </label>
+                          {climateOverlay.cyclone && (
+                            <div className="space-y-1.5 rounded-md border border-rose-100 bg-white/90 p-2 pl-2.5 text-[10px]">
+                              <div className="flex items-center justify-between font-bold text-slate-700">
+                                <span>
+                                  {cycloneLoading
+                                    ? 'NOAA 45年分進路データを読み込み中...'
+                                    : `表示中: ${filteredCycloneGeoJson.features.length.toLocaleString()}件`}
+                                </span>
+                                <span className="text-[9.5px] font-normal text-slate-400">IBTrACS</span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1">
+                                <select
+                                  value={cycloneDecade}
+                                  onChange={(e) => setCycloneDecade(e.target.value as CycloneDecadeFilter)}
+                                  aria-label="発生年代"
+                                  className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                                >
+                                  <option value="all">全45年 (1980-2024)</option>
+                                  <option value="2020s">2020〜2024年</option>
+                                  <option value="2010s">2010〜2019年</option>
+                                  <option value="2000s">2000〜2009年</option>
+                                  <option value="1990s">1990〜1999年</option>
+                                  <option value="1980s">1980〜1989年</option>
+                                </select>
+                                <select
+                                  value={cycloneBasin}
+                                  onChange={(e) => setCycloneBasin(e.target.value as CycloneBasinFilter)}
+                                  aria-label="海域"
+                                  className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                                >
+                                  <option value="all">全海域</option>
+                                  <option value="WP">台風 (北西太平洋)</option>
+                                  <option value="HURR">ハリケーン (米・大西洋)</option>
+                                  <option value="CYC">サイクロン (印・南太平洋)</option>
+                                </select>
+                                <select
+                                  value={cycloneCat}
+                                  onChange={(e) => setCycloneCat(e.target.value as CycloneCatFilter)}
+                                  aria-label="勢力"
+                                  className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                                >
+                                  <option value="all">全勢力 (35kt〜)</option>
+                                  <option value="cat1plus">強い以上 (64kt〜)</option>
+                                  <option value="cat2">猛烈 (96kt〜)</option>
+                                </select>
+                                <select
+                                  value={cycloneSeason}
+                                  onChange={(e) => setCycloneSeason(e.target.value as CycloneSeasonFilter)}
+                                  aria-label="発生月"
+                                  className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
+                                >
+                                  <option value="all">通年 (1〜12月)</option>
+                                  <option value="jas">7〜9月（北半球夏）</option>
+                                  <option value="ond">10〜12月（秋・台風後半）</option>
+                                  <option value="jfm">1〜3月（南半球夏）</option>
+                                </select>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[9.5px] text-slate-600">
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-1.5 w-3 rounded bg-sky-400" /> TS
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-1.5 w-3 rounded bg-amber-500" /> Cat1-2
+                                </span>
+                                <span className="inline-flex items-center gap-1">
+                                  <span className="h-1.5 w-3 rounded bg-rose-600" /> 猛烈(Cat3-5)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 自然・地形・首都・火山レイヤーON/OFF */}
+                    <div className="border-t border-slate-100 pt-2">
+                      <div className="mb-1.5 text-[11px] font-bold text-slate-500">
+                        自然・地形・都市レイヤー（クリックで解説）
+                      </div>
+                      <div className="space-y-1">
+                        {(Object.keys(GEO_LAYER_META) as GeoLayerType[]).map((key) => {
+                          const meta = GEO_LAYER_META[key];
+                          const checked = layerVisibility[key];
+                          return (
+                            <label
+                              key={key}
+                              className="flex cursor-pointer items-start gap-2 rounded-md p-1 hover:bg-slate-50"
                             >
-                              {p.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => onToggleLayer(key)}
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                                  <span
+                                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: meta.color }}
+                                  />
+                                  <span className="truncate">{meta.label}</span>
+                                </div>
+                                <div className="text-[10px] text-slate-500">{meta.description}</div>
+                              </div>
+                            </label>
+                          );
+                        })}
 
-                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={climateOverlay.localWind}
-                        onChange={() =>
-                          onChangeClimateOverlay({
-                            ...climateOverlay,
-                            localWind: !climateOverlay.localWind,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded text-sky-600"
-                      />
-                      世界の局地風（フェーン・ボラ・やませ等）
-                    </label>
-                    {climateOverlay.localWind && (
-                      <div className="flex flex-wrap gap-2 pl-5 text-[10px] text-slate-600">
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-3 rounded-xs bg-orange-600" /> 温風・乾燥風
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <span className="h-2 w-3 rounded-xs bg-indigo-700" /> 寒冷おろし・冷風
-                        </span>
+                        <label className="flex cursor-pointer items-start gap-2 rounded-md border-t border-slate-100 p-1 pt-1.5 hover:bg-slate-50">
+                          <input
+                            type="checkbox"
+                            checked={showGraticule}
+                            onChange={() => {
+                              const next = !showGraticule;
+                              setShowGraticule(next);
+                              if (mapRef.current && mapContainerRef.current && isStyleReadyRef.current) {
+                                setEdgeTicks(
+                                  computeEdgeTicks(mapRef.current, mapContainerRef.current, next),
+                                );
+                              }
+                            }}
+                            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-rose-600"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-rose-600" />
+                              <span className="truncate">経緯線・回帰線（赤道は常時表示）</span>
+                            </div>
+                            <div className="text-[10px] text-slate-500">
+                              回帰線(23.4°)・極圏(66.6°)・本初子午線・30°グリッド
+                            </div>
+                          </div>
+                        </label>
                       </div>
-                    )}
+                    </div>
 
-                    <label className="flex cursor-pointer items-center gap-2 text-[11px] font-semibold text-slate-800">
-                      <input
-                        type="checkbox"
-                        checked={climateOverlay.cyclone}
-                        onChange={() =>
-                          onChangeClimateOverlay({
-                            ...climateOverlay,
-                            cyclone: !climateOverlay.cyclone,
-                          })
-                        }
-                        className="h-3.5 w-3.5 rounded text-sky-600"
-                      />
-                      台風・ハリケーン・サイクロン（1980〜2024実測）
-                    </label>
-                    {climateOverlay.cyclone && (
-                      <div className="space-y-1.5 rounded-md border border-rose-100 bg-white/90 p-2 pl-2.5 text-[10px]">
-                        <div className="flex items-center justify-between font-bold text-slate-700">
-                          <span>
-                            {cycloneLoading
-                              ? 'NOAA 45年分進路データを読み込み中...'
-                              : `表示中: ${filteredCycloneGeoJson.features.length.toLocaleString()}件`}
-                          </span>
-                          <span className="text-[9.5px] font-normal text-slate-400">IBTrACS</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-1">
-                          <select
-                            value={cycloneDecade}
-                            onChange={(e) => setCycloneDecade(e.target.value as CycloneDecadeFilter)}
-                            aria-label="発生年代"
-                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
-                          >
-                            <option value="all">全45年 (1980-2024)</option>
-                            <option value="2020s">2020〜2024年</option>
-                            <option value="2010s">2010〜2019年</option>
-                            <option value="2000s">2000〜2009年</option>
-                            <option value="1990s">1990〜1999年</option>
-                            <option value="1980s">1980〜1989年</option>
-                          </select>
-                          <select
-                            value={cycloneBasin}
-                            onChange={(e) => setCycloneBasin(e.target.value as CycloneBasinFilter)}
-                            aria-label="海域"
-                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
-                          >
-                            <option value="all">全海域</option>
-                            <option value="WP">台風 (北西太平洋)</option>
-                            <option value="HURR">ハリケーン (米・大西洋)</option>
-                            <option value="CYC">サイクロン (印・南太平洋)</option>
-                          </select>
-                          <select
-                            value={cycloneCat}
-                            onChange={(e) => setCycloneCat(e.target.value as CycloneCatFilter)}
-                            aria-label="勢力"
-                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
-                          >
-                            <option value="all">全勢力 (35kt〜)</option>
-                            <option value="cat1plus">強い以上 (64kt〜)</option>
-                            <option value="cat2">猛烈 (96kt〜)</option>
-                          </select>
-                          <select
-                            value={cycloneSeason}
-                            onChange={(e) => setCycloneSeason(e.target.value as CycloneSeasonFilter)}
-                            aria-label="発生月"
-                            className="rounded border border-slate-200 bg-slate-50 px-1 py-0.5 font-bold text-slate-700"
-                          >
-                            <option value="all">通年 (1〜12月)</option>
-                            <option value="jas">7〜9月（北半球夏）</option>
-                            <option value="ond">10〜12月（秋・台風後半）</option>
-                            <option value="jfm">1〜3月（南半球夏）</option>
-                          </select>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[9.5px] text-slate-600">
-                          <span className="inline-flex items-center gap-1">
-                            <span className="h-1.5 w-3 rounded bg-sky-400" /> TS
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <span className="h-1.5 w-3 rounded bg-amber-500" /> Cat1-2
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <span className="h-1.5 w-3 rounded bg-rose-600" /> 猛烈(Cat3-5)
-                          </span>
-                        </div>
-                      </div>
+              {/* 地図図法・図法の紹介（最下部折りたたみ・控えめ配置） */}
+              <div className="border-t border-slate-100 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setProjectionMenuOpen((v) => !v)}
+                  className="flex w-full items-center justify-between rounded-md bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Compass className="h-3.5 w-3.5 text-slate-500" />
+                    地図図法・図法の紹介
+                    {mapProjection === 'globe' && (
+                      <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                        3D
+                      </span>
                     )}
+                  </span>
+                  {projectionMenuOpen ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
+                </button>
+
+                {projectionMenuOpen && (
+                  <div className="mt-2 space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2">
+                    <div>
+                      <div className="mb-1 text-[10px] font-bold text-slate-500">
+                        表示モード（主題図対応）
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {PROJECTION_OPTIONS.filter(
+                          (opt) => opt.id === 'mercator' || opt.id === 'globe',
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setMapProjection(opt.id)}
+                            className={`rounded-md border px-2 py-1 text-[11px] font-bold transition ${
+                              mapProjection === opt.id
+                                ? 'border-indigo-500 bg-indigo-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                            }`}
+                          >
+                            {opt.id === 'mercator' ? 'メルカトル（通常）' : opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1 text-[10px] font-bold text-slate-500">
+                        図法の紹介（形・面積・距離の比較）
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {PROJECTION_OPTIONS.filter(
+                          (opt) => opt.id !== 'mercator' && opt.id !== 'globe',
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              setMapProjection(opt.id);
+                              setControlsOpen(false);
+                            }}
+                            className={`rounded-md border px-2 py-1 text-[11px] font-bold transition ${
+                              mapProjection === opt.id
+                                ? 'border-indigo-500 bg-indigo-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-indigo-50 hover:text-indigo-700'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
-
-              {/* 自然・地形・首都・火山レイヤーON/OFF */}
-              <div className="border-t border-slate-100 pt-2">
-                <div className="mb-1.5 text-[11px] font-bold text-slate-500">
-                  自然・地形・都市レイヤー（クリックで解説）
-                </div>
-                <div className="space-y-1">
-                  {(Object.keys(GEO_LAYER_META) as GeoLayerType[]).map((key) => {
-                    const meta = GEO_LAYER_META[key];
-                    const checked = layerVisibility[key];
-                    return (
-                      <label
-                        key={key}
-                        className="flex cursor-pointer items-start gap-2 rounded-md p-1 hover:bg-slate-50"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => onToggleLayer(key)}
-                          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                            <span
-                              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                              style={{ backgroundColor: meta.color }}
-                            />
-                            <span className="truncate">{meta.label}</span>
-                          </div>
-                          <div className="text-[10px] text-slate-500">{meta.description}</div>
-                        </div>
-                      </label>
-                    );
-                  })}
-
-                  <label className="flex cursor-pointer items-start gap-2 rounded-md border-t border-slate-100 p-1 pt-1.5 hover:bg-slate-50">
-                    <input
-                      type="checkbox"
-                      checked={showGraticule}
-                      onChange={() => {
-                        const next = !showGraticule;
-                        setShowGraticule(next);
-                        if (mapRef.current && mapContainerRef.current && isStyleReadyRef.current) {
-                          setEdgeTicks(
-                            computeEdgeTicks(mapRef.current, mapContainerRef.current, next),
-                          );
-                        }
-                      }}
-                      className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-rose-600"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                        <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-rose-600" />
-                        <span className="truncate">経緯線・回帰線（赤道は常時表示）</span>
-                      </div>
-                      <div className="text-[10px] text-slate-500">
-                        回帰線(23.4°)・極圏(66.6°)・本初子午線・30°グリッド
-                      </div>
-                    </div>
-                  </label>
-                </div>
               </div>
             </div>
-          )}
-        </div>
+          </>
+        )}
 
         {isFallbackMode && (
-          <div className="mt-2 inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-[11px] font-medium text-amber-800 shadow-xs">
+          <div className="mt-1.5 inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50/95 px-2.5 py-1 text-[11px] font-medium text-amber-800 shadow-xs">
             <WifiOff className="h-3.5 w-3.5" />
             シンプル地図モード（GeoJSON描画）
           </div>
         )}
       </div>
+      )}
 
       {/* 地図ポップアップ実写真の拡大モーダル */}
       {zoomPopupPhoto && (

@@ -35,10 +35,9 @@ async function compressBytes(input: Uint8Array): Promise<Uint8Array> {
   }
   try {
     const cs = new CompressionStream('deflate-raw');
-    const writer = cs.writable.getWriter();
-    await writer.write(new Uint8Array(input));
-    await writer.close();
-    const ab = await new Response(cs.readable).arrayBuffer();
+    const ab = await new Response(
+      new Blob([new Uint8Array(input)]).stream().pipeThrough(cs),
+    ).arrayBuffer();
     const deflated = new Uint8Array(ab);
     const out = new Uint8Array(deflated.length + 1);
     out[0] = 1;
@@ -59,10 +58,9 @@ async function decompressBytes(input: Uint8Array): Promise<Uint8Array> {
   if (flag === 0) return body;
   if (flag === 1 && typeof DecompressionStream !== 'undefined') {
     const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(body));
-    await writer.close();
-    const ab = await new Response(ds.readable).arrayBuffer();
+    const ab = await new Response(
+      new Blob([new Uint8Array(body)]).stream().pipeThrough(ds),
+    ).arrayBuffer();
     return new Uint8Array(ab);
   }
   throw new Error('Unsupported compression format');

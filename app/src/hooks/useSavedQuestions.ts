@@ -5,42 +5,6 @@ import { isValidSharedQuestion } from '../utils/questionShare';
 const STORAGE_KEY = 'kyoute_chiri_saved_questions_v1';
 const MAX_SAVED_ITEMS = 100;
 
-export type SavedQuestionMark = 'important' | 'weak' | 'check' | 'mastered';
-
-export const SAVED_MARK_META: Record<
-  SavedQuestionMark,
-  { label: string; shortLabel: string; activeClass: string; badgeClass: string }
-> = {
-  important: {
-    label: '重要',
-    shortLabel: '★重要',
-    activeClass: 'border-amber-400 bg-amber-50 text-amber-800',
-    badgeClass: 'border-amber-300 bg-amber-50 text-amber-800',
-  },
-  weak: {
-    label: '要復習',
-    shortLabel: '要復習',
-    activeClass: 'border-rose-400 bg-rose-50 text-rose-800',
-    badgeClass: 'border-rose-300 bg-rose-50 text-rose-800',
-  },
-  check: {
-    label: 'あとで確認',
-    shortLabel: '確認',
-    activeClass: 'border-sky-400 bg-sky-50 text-sky-800',
-    badgeClass: 'border-sky-300 bg-sky-50 text-sky-800',
-  },
-  mastered: {
-    label: '習得済',
-    shortLabel: '習得',
-    activeClass: 'border-emerald-400 bg-emerald-50 text-emerald-800',
-    badgeClass: 'border-emerald-300 bg-emerald-50 text-emerald-800',
-  },
-};
-
-export const SAVED_MARK_ORDER: SavedQuestionMark[] = ['important', 'weak', 'check', 'mastered'];
-
-const VALID_MARK_SET = new Set<string>(SAVED_MARK_ORDER);
-
 export interface SavedQuestionItem {
   id: string;
   key: string;
@@ -48,8 +12,6 @@ export interface SavedQuestionItem {
   title: string;
   genreLabel: string;
   kind: 'drill' | 'minimock';
-  marks?: SavedQuestionMark[];
-  memo?: string;
   question?: GeneratedDrillQuestion;
   questions?: GeneratedDrillQuestion[];
 }
@@ -64,18 +26,6 @@ function getMiniMockKey(qs: GeneratedDrillQuestion[]): string {
     .map((q) => q.signature ?? q.id)
     .join('|');
   return `mock:${sigPart}:${qs.length}`;
-}
-
-function normalizeMarks(raw: unknown): SavedQuestionMark[] {
-  if (!Array.isArray(raw)) return [];
-  const out: SavedQuestionMark[] = [];
-  for (const m of raw) {
-    if (typeof m === 'string' && VALID_MARK_SET.has(m)) {
-      const typed = m as SavedQuestionMark;
-      if (!out.includes(typed)) out.push(typed);
-    }
-  }
-  return out;
 }
 
 function isValidSavedItem(x: unknown): x is SavedQuestionItem {
@@ -101,28 +51,20 @@ function isValidSavedItem(x: unknown): x is SavedQuestionItem {
   return false;
 }
 
-function sanitizeSavedItem(item: SavedQuestionItem): SavedQuestionItem {
-  return {
-    ...item,
-    marks: normalizeMarks(item.marks),
-    memo: typeof item.memo === 'string' ? item.memo.slice(0, 200) : undefined,
-  };
-}
-
 function loadSavedFromStorage(): SavedQuestionItem[] {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isValidSavedItem).map(sanitizeSavedItem).slice(0, MAX_SAVED_ITEMS);
+    return parsed.filter(isValidSavedItem).slice(0, MAX_SAVED_ITEMS);
   } catch {
     return [];
   }
 }
 
 /**
- * ブラウザ内 localStorage 完結で演習問題・10問ミニ模試をマーク・メモ付きで保存・JSON出力/取込するフック。
+ * ブラウザ内 localStorage 完結で演習問題・10問ミニ模試をブックマーク保存・JSON出力/取込するフック。
  */
 export function useSavedQuestions() {
   const [savedItems, setSavedItems] = useState<SavedQuestionItem[]>(() => loadSavedFromStorage());
@@ -153,26 +95,6 @@ export function useSavedQuestions() {
     [savedItems],
   );
 
-  const getDrillMarks = useCallback(
-    (q: GeneratedDrillQuestion | null | undefined): SavedQuestionMark[] => {
-      if (!q) return [];
-      const key = getQuestionKey(q);
-      const found = savedItems.find((item) => item.kind === 'drill' && item.key === key);
-      return found?.marks ?? [];
-    },
-    [savedItems],
-  );
-
-  const getMiniMockMarks = useCallback(
-    (qs: GeneratedDrillQuestion[]): SavedQuestionMark[] => {
-      if (qs.length === 0) return [];
-      const key = getMiniMockKey(qs);
-      const found = savedItems.find((item) => item.kind === 'minimock' && item.key === key);
-      return found?.marks ?? [];
-    },
-    [savedItems],
-  );
-
   const toggleSaveDrill = useCallback((q: GeneratedDrillQuestion) => {
     const key = getQuestionKey(q);
     setSavedItems((prev) => {
@@ -186,7 +108,6 @@ export function useSavedQuestions() {
         title: q.promptTitle,
         genreLabel: q.genreLabel,
         kind: 'drill',
-        marks: [],
         question: q,
       };
       return [next, ...prev].slice(0, MAX_SAVED_ITEMS);
@@ -208,87 +129,10 @@ export function useSavedQuestions() {
         title: `実戦ミニ模試（${qs.length}問セット・${nowStr}）`,
         genreLabel: '10問ミニ模試',
         kind: 'minimock',
-        marks: [],
         questions: qs,
       };
       return [next, ...prev].slice(0, MAX_SAVED_ITEMS);
     });
-  }, []);
-
-  /** 未保存なら自動保存した上でマークを付け、保存済みなら対象マークをON/OFF切替 */
-  const toggleDrillMark = useCallback((q: GeneratedDrillQuestion, mark: SavedQuestionMark) => {
-    const key = getQuestionKey(q);
-    setSavedItems((prev) => {
-      const idx = prev.findIndex((item) => item.kind === 'drill' && item.key === key);
-      if (idx === -1) {
-        const next: SavedQuestionItem = {
-          id: `sq_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          key,
-          savedAt: new Date().toISOString(),
-          title: q.promptTitle,
-          genreLabel: q.genreLabel,
-          kind: 'drill',
-          marks: [mark],
-          question: q,
-        };
-        return [next, ...prev].slice(0, MAX_SAVED_ITEMS);
-      }
-      return prev.map((item, i) => {
-        if (i !== idx) return item;
-        const cur = item.marks ?? [];
-        const nextMarks = cur.includes(mark) ? cur.filter((m) => m !== mark) : [...cur, mark];
-        return { ...item, marks: nextMarks };
-      });
-    });
-  }, []);
-
-  const toggleMiniMockMark = useCallback(
-    (qs: GeneratedDrillQuestion[], mark: SavedQuestionMark) => {
-      if (qs.length === 0) return;
-      const key = getMiniMockKey(qs);
-      setSavedItems((prev) => {
-        const idx = prev.findIndex((item) => item.kind === 'minimock' && item.key === key);
-        if (idx === -1) {
-          const nowStr = new Date().toLocaleDateString('ja-JP');
-          const next: SavedQuestionItem = {
-            id: `sm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            key,
-            savedAt: new Date().toISOString(),
-            title: `実戦ミニ模試（${qs.length}問セット・${nowStr}）`,
-            genreLabel: '10問ミニ模試',
-            kind: 'minimock',
-            marks: [mark],
-            questions: qs,
-          };
-          return [next, ...prev].slice(0, MAX_SAVED_ITEMS);
-        }
-        return prev.map((item, i) => {
-          if (i !== idx) return item;
-          const cur = item.marks ?? [];
-          const nextMarks = cur.includes(mark) ? cur.filter((m) => m !== mark) : [...cur, mark];
-          return { ...item, marks: nextMarks };
-        });
-      });
-    },
-    [],
-  );
-
-  const toggleItemMark = useCallback((id: string, mark: SavedQuestionMark) => {
-    setSavedItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== id) return item;
-        const cur = item.marks ?? [];
-        const nextMarks = cur.includes(mark) ? cur.filter((m) => m !== mark) : [...cur, mark];
-        return { ...item, marks: nextMarks };
-      }),
-    );
-  }, []);
-
-  const updateItemMemo = useCallback((id: string, memo: string) => {
-    const clean = memo.slice(0, 200);
-    setSavedItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, memo: clean || undefined } : item)),
-    );
   }, []);
 
   const removeSaved = useCallback((id: string) => {
@@ -326,7 +170,7 @@ export function useSavedQuestions() {
           ? (parsed as { items: unknown[] }).items
           : null;
       if (!arr) return { added: 0, error: '有効なJSON問題バックアップ形式ではありません。' };
-      const valid = arr.filter(isValidSavedItem).map(sanitizeSavedItem);
+      const valid = arr.filter(isValidSavedItem);
       if (valid.length === 0) return { added: 0, error: '取り込める有効な問題が見つかりませんでした。' };
 
       let addedCount = 0;
@@ -353,14 +197,8 @@ export function useSavedQuestions() {
     savedCount: savedItems.length,
     isDrillSaved,
     isMiniMockSaved,
-    getDrillMarks,
-    getMiniMockMarks,
     toggleSaveDrill,
     toggleSaveMiniMock,
-    toggleDrillMark,
-    toggleMiniMockMark,
-    toggleItemMark,
-    updateItemMemo,
     removeSaved,
     clearAllSaved,
     exportSavedJson,

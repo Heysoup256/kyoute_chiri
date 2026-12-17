@@ -1,20 +1,17 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
-import { CircleDot, Compass, Info, LocateFixed, Plane } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type {
-  CountryData,
-  GeoCountryProperties,
-  MapColorMode,
-} from '../../types/schema_v1';
 import {
-  AGRICULTURE_COLORS,
-  KOPPEN_13_COLORS,
-  LANGUAGE_COLORS,
-  OROGENIC_COLORS,
-  RANK_FILL_COLORS,
-  RELIGION_COLORS,
-  normalizeKoppen13,
-} from '../../utils/constants';
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  CircleDot,
+  Compass,
+  Info,
+  LocateFixed,
+  Plane,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { CountryData, GeoCountryProperties } from '../../types/schema_v1';
 import { CountryFlag } from '../common/CountryFlag';
 
 export type MapProjectionId =
@@ -31,12 +28,19 @@ interface WorldProjectionCanvasProps {
   projection: CustomProjectionId;
   countriesGeoJson: FeatureCollection<Geometry, GeoCountryProperties>;
   countriesData: Record<string, CountryData>;
-  mapColorMode: MapColorMode;
   selectedIso3: string | null;
-  highlightedIso3s: string[] | null;
-  markedIso3s: string[];
+  mobileBottomOffsetVh?: number;
+  onChangeProjection: (next: CustomProjectionId) => void;
+  onCloseProjection: () => void;
   onSelectCountry: (iso3: string, fallbackNameEn?: string) => void;
 }
+
+const CUSTOM_PROJECTION_TABS: { id: CustomProjectionId; label: string }[] = [
+  { id: 'azimuthal_eq', label: '正距方位' },
+  { id: 'mollweide', label: 'モルワイデ' },
+  { id: 'sinusoidal', label: 'サンソン' },
+  { id: 'goode', label: 'グード' },
+];
 
 interface AzimuthalCenterPreset {
   id: string;
@@ -51,8 +55,8 @@ const AZIMUTHAL_PRESETS: AzimuthalCenterPreset[] = [
   { id: 'ny', label: 'NY', lon: -74.01, lat: 40.71 },
   { id: 'singapore', label: 'シンガポール', lon: 103.82, lat: 1.35 },
   { id: 'sydney', label: 'シドニー', lon: 151.21, lat: -33.87 },
-  { id: 'north_pole', label: '北極点', lon: 135, lat: 89.8 },
-  { id: 'south_pole', label: '南極点', lon: 0, lat: -89.8 },
+  { id: 'north_pole', label: '北極点', lon: 135, lat: 89.99 },
+  { id: 'south_pole', label: '南極点', lon: 0, lat: -89.99 },
 ];
 
 interface GreatCirclePreset {
@@ -102,8 +106,32 @@ const PROJECTION_GUIDE: Record<
 const DEG2RAD = Math.PI / 180;
 const RAD2DEG = 180 / Math.PI;
 const EARTH_RADIUS_KM = 6371;
+const MIN_PROJ_ZOOM = 0.75;
+const MAX_PROJ_ZOOM = 8;
 const GOODE_BREAK_LAT = 40.73666;
 const GOODE_Y_OFFSET = 0.7634097 - 0.7109889;
+
+function fillRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.lineTo(x + w - rad, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+  ctx.lineTo(x + w, y + h - rad);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+  ctx.lineTo(x + rad, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+  ctx.lineTo(x, y + rad);
+  ctx.quadraticCurveTo(x, y, x + rad, y);
+  ctx.closePath();
+}
 
 interface GoodeLobe {
   id: string;
@@ -170,33 +198,102 @@ function projectGoodeInLobe(lonDeg: number, latDeg: number, cmDeg: number): [num
   return [x, y];
 }
 
-function projectAzimuthalEq(
-  lonDeg: number,
-  latDeg: number,
-  lon0Deg: number,
-  lat0Deg: number,
-): [number, number] {
-  const lam = lonDeg * DEG2RAD;
-  const phi = Math.max(-89.9, Math.min(89.9, latDeg)) * DEG2RAD;
-  const lam0 = lon0Deg * DEG2RAD;
-  const phi0 = Math.max(-89.9, Math.min(89.9, lat0Deg)) * DEG2RAD;
+type Vec3 = [number, number, number];
 
+interface AzimuthalBasis {
+  c0: Vec3;
+  east: Vec3;
+  north: Vec3;
+}
+
+function lonLatToVec3(lonDeg: number, latDeg: number): Vec3 {
+  const clampedLat = Math.max(-90, Math.min(90, latDeg));
+  const phi = clampedLat * DEG2RAD;
+  const lam = lonDeg * DEG2RAD;
+  const cosP = Math.cos(phi);
+  return [cosP * Math.cos(lam), cosP * Math.sin(lam), Math.sin(phi)];
+}
+
+function buildAzimuthalBasis(lon0Deg: number, lat0Deg: number): AzimuthalBasis {
+  const phi0 = Math.max(-89.999, Math.min(89.999, lat0Deg)) * DEG2RAD;
+  const lam0 = lon0Deg * DEG2RAD;
   const sinP0 = Math.sin(phi0);
   const cosP0 = Math.cos(phi0);
-  const sinP = Math.sin(phi);
-  const cosP = Math.cos(phi);
-  const dLam = lam - lam0;
-  const cosC = Math.max(-1, Math.min(1, sinP0 * sinP + cosP0 * cosP * Math.cos(dLam)));
-  const c = Math.acos(cosC);
-  if (c < 1e-6) return [0, 0];
+  const sinL0 = Math.sin(lam0);
+  const cosL0 = Math.cos(lam0);
+  return {
+    c0: [cosP0 * cosL0, cosP0 * sinL0, sinP0],
+    east: [-sinL0, cosL0, 0],
+    north: [-sinP0 * cosL0, -sinP0 * sinL0, cosP0],
+  };
+}
 
-  const vx = cosP * Math.sin(dLam);
-  const vy = cosP0 * sinP - sinP0 * cosP * Math.cos(dLam);
+function projectAzimuthalVec(u: Vec3, basis: AzimuthalBasis): [number, number] {
+  const cosC = Math.max(
+    -1,
+    Math.min(1, u[0] * basis.c0[0] + u[1] * basis.c0[1] + u[2] * basis.c0[2]),
+  );
+  const c = Math.acos(cosC);
+  if (c < 1e-7) return [0, 0];
+  const vx = u[0] * basis.east[0] + u[1] * basis.east[1] + u[2] * basis.east[2];
+  const vy = u[0] * basis.north[0] + u[1] * basis.north[1] + u[2] * basis.north[2];
   const norm = Math.hypot(vx, vy);
-  if (norm < 1e-9) {
+  if (norm < 1e-12) {
     return [0, -c];
   }
   return [(c * vx) / norm, (c * vy) / norm];
+}
+
+function projectAzimuthalRing(
+  vecRing: Vec3[],
+  basis: AzimuthalBasis,
+  toCanvas: (nx: number, ny: number) => [number, number],
+  radiusPx: number,
+): { pts: [number, number][]; isAntipodeInverted: boolean } | null {
+  const n = vecRing.length;
+  if (n < 3) return null;
+  const projs = vecRing.map((v) => projectAzimuthalVec(v, basis));
+  const pts: [number, number][] = [toCanvas(projs[0][0], projs[0][1])];
+
+  const subdivide = (
+    va: Vec3,
+    pa: [number, number],
+    vb: Vec3,
+    pb: [number, number],
+    depth: number,
+  ) => {
+    const dist = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+    if (dist > 0.22 && depth < 8) {
+      const mx = va[0] + vb[0];
+      const my = va[1] + vb[1];
+      const mz = va[2] + vb[2];
+      const mlen = Math.hypot(mx, my, mz);
+      if (mlen > 1e-9) {
+        const vm: Vec3 = [mx / mlen, my / mlen, mz / mlen];
+        const pm = projectAzimuthalVec(vm, basis);
+        subdivide(va, pa, vm, pm, depth + 1);
+        subdivide(vm, pm, vb, pb, depth + 1);
+        return;
+      }
+    }
+    pts.push(toCanvas(pb[0], pb[1]));
+  };
+
+  for (let i = 0; i < n; i += 1) {
+    const j = (i + 1) % n;
+    subdivide(vecRing[i], projs[i], vecRing[j], projs[j], 0);
+  }
+
+  if (pts.length < 3) return null;
+  let signedSum = 0;
+  for (let i = 0; i < pts.length; i += 1) {
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % pts.length];
+    signedSum += p1[0] * p2[1] - p2[0] * p1[1];
+  }
+  const absArea = Math.abs(signedSum) * 0.5;
+  const isAntipodeInverted = absArea > 0.5 * Math.PI * radiusPx * radiusPx;
+  return { pts, isAntipodeInverted };
 }
 
 function inverseAzimuthalEq(
@@ -380,83 +477,6 @@ function buildTissotCircleLonLat(
   return pts;
 }
 
-function resolveCountryFill(
-  props: GeoCountryProperties,
-  country: CountryData | undefined,
-  mode: MapColorMode,
-  markedSet: Set<string>,
-): string {
-  if (mode === 'marked') {
-    return markedSet.has(props.iso3) ? '#f59e0b' : '#e2e8f0';
-  }
-  if (mode === 'plain') {
-    return country && !country.isBasicEntry ? '#c7d2fe' : '#e2e8f0';
-  }
-  if (mode === 'heatmap') {
-    const r = country?.examSummary?.rank;
-    return r ? RANK_FILL_COLORS[r] : '#cbd5e1';
-  }
-  if (mode === 'koppen') {
-    const k = normalizeKoppen13(props.koppenMain ?? '');
-    return KOPPEN_13_COLORS[k] ?? '#cbd5e1';
-  }
-  if (mode === 'agriculture') {
-    return AGRICULTURE_COLORS[props.agricultureMain ?? ''] ?? '#94a3b8';
-  }
-  if (mode === 'religion') {
-    return RELIGION_COLORS[props.religionMain ?? ''] ?? '#94a3b8';
-  }
-  if (mode === 'language') {
-    return LANGUAGE_COLORS[props.languageFamilyMain ?? ''] ?? '#94a3b8';
-  }
-  if (mode === 'orogenic') {
-    const belts = country?.nature?.orogenicBelts ?? [];
-    if (belts.some((b) => b.includes('新期'))) return OROGENIC_COLORS['新期造山帯（環太平洋・アルプス＝ヒマラヤ）'];
-    if (belts.some((b) => b.includes('古期'))) return OROGENIC_COLORS['古期造山帯'];
-    return '#16a34a';
-  }
-  if (mode === 'population_density') {
-    const d = props.populationDensity ?? -1;
-    if (d < 0) return '#e2e8f0';
-    if (d < 10) return '#fef9c3';
-    if (d < 50) return '#fde047';
-    if (d < 150) return '#fb923c';
-    if (d < 300) return '#f97316';
-    if (d < 600) return '#dc2626';
-    return '#7f1d1d';
-  }
-  if (mode === 'gdp_per_capita') {
-    const g = props.gdpPerCapitaUsd ?? -1;
-    if (g < 0) return '#e2e8f0';
-    if (g < 2000) return '#fef2f2';
-    if (g < 6000) return '#fde68a';
-    if (g < 15000) return '#86efac';
-    if (g < 30000) return '#2dd4bf';
-    if (g < 50000) return '#2563eb';
-    return '#312e81';
-  }
-  if (mode === 'precipitation') {
-    const p = props.annualPrecipMm ?? -1;
-    if (p < 0) return '#e2e8f0';
-    if (p < 250) return '#fef3c7';
-    if (p < 500) return '#d9f99d';
-    if (p < 1000) return '#67e8f9';
-    if (p < 1500) return '#38bdf8';
-    if (p < 2000) return '#2563eb';
-    return '#1e3a8a';
-  }
-  if (mode === 'elevation') {
-    const e = props.meanElevationM ?? 0;
-    if (e < 200) return '#86efac';
-    if (e < 500) return '#bef264';
-    if (e < 1000) return '#fde047';
-    if (e < 1500) return '#fdba74';
-    if (e < 2500) return '#d97706';
-    return '#7c2d12';
-  }
-  return '#cbd5e1';
-}
-
 function getRings(feat: Feature<Geometry, GeoCountryProperties>): number[][][] {
   const geom = feat.geometry;
   if (!geom) return [];
@@ -473,10 +493,10 @@ export function WorldProjectionCanvas({
   projection,
   countriesGeoJson,
   countriesData,
-  mapColorMode,
   selectedIso3,
-  highlightedIso3s,
-  markedIso3s,
+  mobileBottomOffsetVh = 0,
+  onChangeProjection,
+  onCloseProjection,
   onSelectCountry,
 }: WorldProjectionCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -497,18 +517,38 @@ export function WorldProjectionCanvas({
   const [showTissot, setShowTissot] = useState<boolean>(false);
   const [showGraticule, setShowGraticule] = useState<boolean>(true);
   const [gcPresetId, setGcPresetId] = useState<string>('none');
+  const [optionsState, setOptionsState] = useState<{ open: boolean; forIso3: string | null }>({
+    open: false,
+    forIso3: selectedIso3,
+  });
+  const optionsOpen = optionsState.open && optionsState.forIso3 === selectedIso3;
+  const [guideOpen, setGuideOpen] = useState<boolean>(false);
+  const [viewState, setViewState] = useState<{
+    zoom: number;
+    panX: number;
+    panY: number;
+    forProj: CustomProjectionId;
+  }>({ zoom: 1, panX: 0, panY: 0, forProj: projection });
+  const zoom = viewState.forProj === projection ? viewState.zoom : 1;
+  const panX = viewState.forProj === projection ? viewState.panX : 0;
+  const panY = viewState.forProj === projection ? viewState.panY : 0;
+  const [isInteracting, setIsInteracting] = useState<boolean>(false);
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const gestureRef = useRef<{
+    startCenter: { x: number; y: number };
+    startDist: number;
+    startZoom: number;
+    startPanX: number;
+    startPanY: number;
+    hadMultiTouch: boolean;
+  } | null>(null);
+  const didDragRef = useRef<boolean>(false);
   const [hoveredCountry, setHoveredCountry] = useState<{
     iso3: string;
     nameJa: string;
     x: number;
     y: number;
   } | null>(null);
-
-  const markedSet = useMemo(() => new Set(markedIso3s), [markedIso3s]);
-  const highlightSet = useMemo(
-    () => (highlightedIso3s ? new Set(highlightedIso3s) : null),
-    [highlightedIso3s],
-  );
 
   // Assign deterministic 1..N index for offscreen color picking (avoid RGB collisions)
   const featureRecords = useMemo(() => {
@@ -519,7 +559,19 @@ export function WorldProjectionCanvas({
       const nameJa =
         countriesData[iso3]?.nameJa ?? feat.properties.nameJaNe ?? feat.properties.nameEn ?? iso3;
       isoById.set(id, { iso3, nameEn: feat.properties.nameEn ?? '', nameJa });
-      return { id, feat, iso3, nameJa, rings: getRings(feat) };
+      const rings = getRings(feat);
+      const vecRings = rings.map((ring) => {
+        const vecs = ring.map((pt) => lonLatToVec3(pt[0], pt[1]));
+        if (
+          vecs.length > 3 &&
+          Math.abs(ring[0][0] - ring[ring.length - 1][0]) < 1e-6 &&
+          Math.abs(ring[0][1] - ring[ring.length - 1][1]) < 1e-6
+        ) {
+          vecs.pop();
+        }
+        return vecs;
+      });
+      return { id, feat, iso3, nameJa, rings, vecRings };
     });
     return { feats, isoById };
   }, [countriesGeoJson, countriesData]);
@@ -540,21 +592,33 @@ export function WorldProjectionCanvas({
   }, []);
 
   const mapper = useMemo(() => {
-    const padX = 24;
-    const padTop = 58;
-    const padBot = 62;
-    const availW = Math.max(180, size.w - padX * 2);
-    const availH = Math.max(140, size.h - padTop - padBot);
-    const cx = size.w / 2;
-    const cy = padTop + availH / 2;
+    const padLeft = 16;
+    const padRight = projection === 'azimuthal_eq' ? 16 : 52;
+    const padTop = 44;
+    const isMobileSheetVisible = size.w < 768 && mobileBottomOffsetVh > 0;
+    const sheetPx =
+      isMobileSheetVisible && typeof window !== 'undefined'
+        ? (window.innerHeight * mobileBottomOffsetVh) / 100
+        : 0;
+    const padBot = isMobileSheetVisible ? Math.min(size.h * 0.65, sheetPx + 16) : 40;
+    const availW = Math.max(180, size.w - padLeft - padRight);
+    const availH = Math.max(120, size.h - padTop - padBot);
+    const baseCx = padLeft + availW / 2;
+    const baseCy = padTop + availH / 2;
+    const cx = baseCx + panX;
+    const cy = baseCy + panY;
 
     if (projection === 'azimuthal_eq') {
-      const radiusPx = Math.max(80, Math.min(availW, availH) / 2 - 4);
+      const baseRadiusPx = Math.max(76, Math.min(availW, availH) / 2 - 4);
+      const radiusPx = baseRadiusPx * zoom;
       const scale = radiusPx / Math.PI;
       return {
         toCanvas: (nx: number, ny: number): [number, number] => [cx + nx * scale, cy - ny * scale],
+        baseRadiusPx,
         radiusPx,
         scale,
+        baseCx,
+        baseCy,
         cx,
         cy,
         maxJumpPx: radiusPx * 0.92,
@@ -563,21 +627,68 @@ export function WorldProjectionCanvas({
 
     const halfDomainX = projection === 'mollweide' ? 2 * Math.SQRT2 : Math.PI;
     const halfDomainY = projection === 'mollweide' ? Math.SQRT2 : Math.PI / 2;
-    const scale = Math.min(availW / (halfDomainX * 2), availH / (halfDomainY * 2));
+    const baseScale = Math.min(availW / (halfDomainX * 2), availH / (halfDomainY * 2));
+    const scale = baseScale * zoom;
+    const radiusPx = halfDomainY * scale;
     return {
       toCanvas: (nx: number, ny: number): [number, number] => [cx + nx * scale, cy - ny * scale],
-      radiusPx: halfDomainY * scale,
+      baseRadiusPx: halfDomainY * baseScale,
+      radiusPx,
       scale,
+      baseCx,
+      baseCy,
       cx,
       cy,
       maxJumpPx: scale * halfDomainX * 0.7,
     };
-  }, [projection, size]);
+  }, [projection, size, mobileBottomOffsetVh, zoom, panX, panY]);
+
+  const clampPan = useCallback(
+    (px: number, py: number, targetZoom: number): [number, number] => {
+      const maxX = size.w * 0.45 + mapper.baseRadiusPx * targetZoom * 0.95;
+      const maxY = size.h * 0.45 + mapper.baseRadiusPx * targetZoom * 0.95;
+      return [Math.max(-maxX, Math.min(maxX, px)), Math.max(-maxY, Math.min(maxY, py))];
+    },
+    [size.w, size.h, mapper.baseRadiusPx],
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = Math.exp(-e.deltaY * 0.0014);
+      setHoveredCountry(null);
+      setViewState((prev) => {
+        const curZoom = prev.forProj === projection ? prev.zoom : 1;
+        const curPanX = prev.forProj === projection ? prev.panX : 0;
+        const curPanY = prev.forProj === projection ? prev.panY : 0;
+        const nextZoom = Math.max(MIN_PROJ_ZOOM, Math.min(MAX_PROJ_ZOOM, curZoom * factor));
+        const ratio = nextZoom / Math.max(0.01, curZoom);
+        const oldCx = mapper.baseCx + curPanX;
+        const oldCy = mapper.baseCy + curPanY;
+        const rawPanX = mx - mapper.baseCx - (mx - oldCx) * ratio;
+        const rawPanY = my - mapper.baseCy - (my - oldCy) * ratio;
+        const [cPanX, cPanY] = clampPan(rawPanX, rawPanY, nextZoom);
+        return { zoom: nextZoom, panX: cPanX, panY: cPanY, forProj: projection };
+      });
+    };
+    canvas.addEventListener('wheel', onWheel, { passive: false });
+    return () => canvas.removeEventListener('wheel', onWheel);
+  }, [projection, mapper.baseCx, mapper.baseCy, clampPan]);
+
+  const azBasis = useMemo(
+    () => buildAzimuthalBasis(azCenter.lon, azCenter.lat),
+    [azCenter.lon, azCenter.lat],
+  );
 
   const projectLonLat = useCallback(
     (lonDeg: number, latDeg: number, lobeCm?: number): [number, number] => {
       if (projection === 'azimuthal_eq') {
-        return projectAzimuthalEq(lonDeg, latDeg, azCenter.lon, azCenter.lat);
+        return projectAzimuthalVec(lonLatToVec3(lonDeg, latDeg), azBasis);
       }
       if (projection === 'mollweide') {
         return projectMollweide(lonDeg, latDeg, 0);
@@ -597,7 +708,7 @@ export function WorldProjectionCanvas({
             )?.cm ?? 0);
       return projectGoodeInLobe(lonDeg, latDeg, cm);
     },
-    [projection, azCenter],
+    [projection, azBasis],
   );
 
   // Main render + Offscreen pick buffer build
@@ -611,13 +722,19 @@ export function WorldProjectionCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const pickCanvas = document.createElement('canvas');
-    pickCanvas.width = w;
-    pickCanvas.height = h;
-    const pCtx = pickCanvas.getContext('2d', { willReadFrequently: true });
-    if (!pCtx) return;
-    pCtx.imageSmoothingEnabled = false;
-    pCtx.clearRect(0, 0, w, h);
+    const pCtx = isInteracting
+      ? null
+      : (() => {
+          const pickCanvas = document.createElement('canvas');
+          pickCanvas.width = w;
+          pickCanvas.height = h;
+          const p = pickCanvas.getContext('2d', { willReadFrequently: true });
+          if (p) {
+            p.imageSmoothingEnabled = false;
+            p.clearRect(0, 0, w, h);
+          }
+          return p;
+        })();
 
     ctx.save();
     ctx.scale(dpr, dpr);
@@ -677,6 +794,12 @@ export function WorldProjectionCanvas({
     traceOceanBoundary(ctx);
     ctx.clip();
 
+    if (pCtx) {
+      pCtx.save();
+      traceOceanBoundary(pCtx);
+      pCtx.clip();
+    }
+
     // Draw countries (and simultaneous offscreen pick colors)
     const traceProjectedPoly = (
       targetCtx: CanvasRenderingContext2D,
@@ -685,7 +808,6 @@ export function WorldProjectionCanvas({
     ): boolean => {
       if (ring.length < 3) return false;
       targetCtx.beginPath();
-      let prevPx: [number, number] | null = null;
       let validCount = 0;
       for (let i = 0; i < ring.length; i += 1) {
         const pt = ring[i];
@@ -694,18 +816,11 @@ export function WorldProjectionCanvas({
             ? projectGoodeInLobe(pt[0], pt[1], lobeCm)
             : projectLonLat(pt[0], pt[1]);
         const curPx = mapper.toCanvas(nx, ny);
-        if (
-          prevPx &&
-          projection === 'azimuthal_eq' &&
-          Math.hypot(curPx[0] - prevPx[0], curPx[1] - prevPx[1]) > mapper.maxJumpPx
-        ) {
-          targetCtx.moveTo(curPx[0], curPx[1]);
-        } else if (i === 0) {
+        if (i === 0) {
           targetCtx.moveTo(curPx[0], curPx[1]);
         } else {
           targetCtx.lineTo(curPx[0], curPx[1]);
         }
-        prevPx = curPx;
         validCount += 1;
       }
       if (validCount >= 3) {
@@ -715,15 +830,31 @@ export function WorldProjectionCanvas({
       return false;
     };
 
+    const tracePtsPoly = (targetCtx: CanvasRenderingContext2D, pts: [number, number][]) => {
+      targetCtx.beginPath();
+      for (let i = 0; i < pts.length; i += 1) {
+        if (i === 0) targetCtx.moveTo(pts[i][0], pts[i][1]);
+        else targetCtx.lineTo(pts[i][0], pts[i][1]);
+      }
+      targetCtx.closePath();
+    };
+
+    const traceAntipodeInvertedPoly = (
+      targetCtx: CanvasRenderingContext2D,
+      pts: [number, number][],
+    ) => {
+      targetCtx.beginPath();
+      targetCtx.arc(mapper.cx, mapper.cy, mapper.radiusPx + 2, 0, Math.PI * 2);
+      for (let i = 0; i < pts.length; i += 1) {
+        if (i === 0) targetCtx.moveTo(pts[i][0], pts[i][1]);
+        else targetCtx.lineTo(pts[i][0], pts[i][1]);
+      }
+      targetCtx.closePath();
+    };
+
     for (const rec of featureRecords.feats) {
-      const fill = resolveCountryFill(
-        rec.feat.properties,
-        countriesData[rec.iso3],
-        mapColorMode,
-        markedSet,
-      );
       const isSelected = selectedIso3 === rec.iso3;
-      const isHighlight = highlightSet ? highlightSet.has(rec.iso3) : false;
+      const fill = isSelected ? '#c7d2fe' : '#dce8d6';
 
       // Encode id into RGB (bit-packed 24-bit integer)
       const r = (rec.id >> 16) & 255;
@@ -731,36 +862,81 @@ export function WorldProjectionCanvas({
       const b = rec.id & 255;
       const pickRgb = `rgb(${r},${g},${b})`;
 
+      const strokeCol = isSelected ? '#312e81' : '#64748b';
+      const strokeW = isSelected ? 2.0 : 0.55;
+
       const drawOneRing = (pts: number[][], lobeCm?: number) => {
         if (traceProjectedPoly(ctx, pts, lobeCm)) {
           ctx.fillStyle = fill;
           ctx.fill();
-          ctx.strokeStyle = isSelected ? '#312e81' : isHighlight ? '#0284c7' : '#64748b';
-          ctx.lineWidth = isSelected ? 2.1 : isHighlight ? 1.8 : 0.55;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = strokeW;
           ctx.stroke();
         }
-        if (traceProjectedPoly(pCtx, pts, lobeCm)) {
+        if (pCtx && traceProjectedPoly(pCtx, pts, lobeCm)) {
           pCtx.fillStyle = pickRgb;
           pCtx.fill();
         }
       };
 
-      for (const ring of rec.rings) {
-        if (projection === 'goode') {
+      if (projection === 'azimuthal_eq') {
+        for (const vRing of rec.vecRings) {
+          const res = projectAzimuthalRing(vRing, azBasis, mapper.toCanvas, mapper.radiusPx);
+          if (!res) continue;
+          if (res.isAntipodeInverted) {
+            traceAntipodeInvertedPoly(ctx, res.pts);
+            ctx.fillStyle = fill;
+            ctx.fill('evenodd');
+
+            tracePtsPoly(ctx, res.pts);
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = strokeW;
+            ctx.stroke();
+
+            if (pCtx) {
+              traceAntipodeInvertedPoly(pCtx, res.pts);
+              pCtx.fillStyle = pickRgb;
+              pCtx.fill('evenodd');
+            }
+          } else {
+            tracePtsPoly(ctx, res.pts);
+            ctx.fillStyle = fill;
+            ctx.fill();
+            ctx.strokeStyle = strokeCol;
+            ctx.lineWidth = strokeW;
+            ctx.stroke();
+
+            if (pCtx) {
+              tracePtsPoly(pCtx, res.pts);
+              pCtx.fillStyle = pickRgb;
+              pCtx.fill();
+            }
+          }
+        }
+      } else if (projection === 'goode') {
+        for (const ring of rec.rings) {
           for (const lb of GOODE_LOBES) {
             const clipped = clipRingToBox(ring, lb.lonMin, lb.lonMax, lb.latMin, lb.latMax);
             if (clipped.length >= 3) {
               drawOneRing(clipped, lb.cm);
             }
           }
-        } else {
+        }
+      } else {
+        for (const ring of rec.rings) {
           drawOneRing(ring);
         }
       }
     }
 
+    if (pCtx) {
+      pCtx.restore();
+    }
+
     // Graticules (30-deg meridians & parallels + special latitudes)
     if (showGraticule) {
+      const jumpLimit =
+        projection === 'azimuthal_eq' ? mapper.radiusPx * 0.35 : mapper.maxJumpPx;
       const drawLonLatLine = (
         pts: [number, number][],
         color: string,
@@ -781,7 +957,7 @@ export function WorldProjectionCanvas({
           const px = mapper.toCanvas(nx, ny);
           if (
             !prev ||
-            Math.hypot(px[0] - prev[0], px[1] - prev[1]) > mapper.maxJumpPx
+            Math.hypot(px[0] - prev[0], px[1] - prev[1]) > jumpLimit
           ) {
             ctx.moveTo(px[0], px[1]);
           } else {
@@ -990,23 +1166,114 @@ export function WorldProjectionCanvas({
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1.3;
     ctx.stroke();
+
+    // 各図法の投影座標に正確に一致する緯度目盛りラベルを描画
+    const drawLatPill = (
+      x: number,
+      y: number,
+      label: string,
+      kind: 'equator' | 'special' | 'grid',
+    ) => {
+      ctx.font = 'bold 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      const tw = ctx.measureText(label).width;
+      const boxW = Math.ceil(tw + 8);
+      const boxH = 14;
+      const bx = Math.max(4, Math.min(w - boxW - 4, x));
+      const by = y - boxH / 2;
+      fillRoundedRect(ctx, bx, by, boxW, boxH, 3);
+      if (kind === 'equator') {
+        ctx.fillStyle = 'rgba(225, 29, 72, 0.92)';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+      } else if (kind === 'special') {
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.94)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(217, 119, 6, 0.65)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = '#92400e';
+      } else {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+        ctx.fillStyle = '#475569';
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, bx + 4, y + 0.5);
+    };
+
+    if (projection === 'azimuthal_eq') {
+      // 正距方位では実際の赤道線上の見やすい位置に赤道ラベルを1点表示
+      let bestPt: [number, number] | null = null;
+      let bestScore = -Infinity;
+      for (let lon = -180; lon < 180; lon += 4) {
+        const [nx, ny] = projectAzimuthalVec(lonLatToVec3(lon, 0), azBasis);
+        const c = Math.hypot(nx, ny);
+        if (c > Math.PI - 0.04) continue;
+        const [px, py] = mapper.toCanvas(nx, ny);
+        if (px < 24 || px > w - 56 || py < 48 || py > h - 48) continue;
+        // 右側・中央寄りを優先
+        const score = px - Math.abs(py - mapper.cy) * 0.4;
+        if (score > bestScore) {
+          bestScore = score;
+          bestPt = [px, py];
+        }
+      }
+      if (bestPt) {
+        drawLatPill(bestPt[0] + 4, bestPt[1], '赤道 0°', 'equator');
+      }
+    } else {
+      const latDefs: {
+        lat: number;
+        label: string;
+        kind: 'equator' | 'special' | 'grid';
+        priority: number;
+      }[] = [
+        { lat: 0, label: '赤道 0°', kind: 'equator', priority: 3 },
+        { lat: 30, label: '30°N', kind: 'grid', priority: 2 },
+        { lat: -30, label: '30°S', kind: 'grid', priority: 2 },
+        { lat: 60, label: '60°N', kind: 'grid', priority: 2 },
+        { lat: -60, label: '60°S', kind: 'grid', priority: 2 },
+        { lat: 23.436, label: '23.4°N', kind: 'special', priority: 1 },
+        { lat: -23.436, label: '23.4°S', kind: 'special', priority: 1 },
+      ];
+      const candidates = latDefs
+        .filter((d) => d.kind === 'equator' || showGraticule)
+        .sort((a, b) => b.priority - a.priority);
+      const placedYs: number[] = [];
+      for (const d of candidates) {
+        const [nx, ny] =
+          projection === 'goode'
+            ? projectGoodeInLobe(180, d.lat, d.lat >= 0 ? 30 : 140)
+            : projectLonLat(180, d.lat);
+        const [px, py] = mapper.toCanvas(nx, ny);
+        if (px < 0 || px > w - 4 || py < 44 || py > h - 38) continue;
+        if (placedYs.some((uy) => Math.abs(uy - py) < 15)) continue;
+        placedYs.push(py);
+        drawLatPill(px + 4, py, d.label, d.kind);
+      }
+    }
+
     ctx.restore();
 
-    const imgData = pCtx.getImageData(0, 0, w, h);
-    pickBufferRef.current = { w, h, data: imgData.data };
+    if (pCtx) {
+      const imgData = pCtx.getImageData(0, 0, w, h);
+      pickBufferRef.current = { w, h, data: imgData.data };
+    }
   }, [
     projection,
     size,
     mapper,
     featureRecords,
-    countriesData,
-    mapColorMode,
-    markedSet,
     selectedIso3,
-    highlightSet,
     showGraticule,
     showTissot,
     gcPresetId,
+    azBasis,
+    isInteracting,
     projectLonLat,
   ]);
 
@@ -1024,7 +1291,105 @@ export function WorldProjectionCanvas({
     return { id, x, y };
   };
 
+  const resetGestureFromPointers = () => {
+    const pts = Array.from(activePointersRef.current.values());
+    if (pts.length === 0) {
+      gestureRef.current = null;
+      setIsInteracting(false);
+      return;
+    }
+    if (pts.length === 1) {
+      gestureRef.current = {
+        startCenter: { x: pts[0].x, y: pts[0].y },
+        startDist: 0,
+        startZoom: zoom,
+        startPanX: panX,
+        startPanY: panY,
+        hadMultiTouch: gestureRef.current?.hadMultiTouch ?? false,
+      };
+      return;
+    }
+    const [a, b] = pts;
+    gestureRef.current = {
+      startCenter: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      startDist: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
+      startZoom: zoom,
+      startPanX: panX,
+      startPanY: panY,
+      hadMultiTouch: true,
+    };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    try {
+      canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore pointer capture error
+    }
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const wasEmpty = activePointersRef.current.size === 0;
+    if (wasEmpty) {
+      didDragRef.current = false;
+    }
+    activePointersRef.current.set(e.pointerId, { x, y });
+    if (activePointersRef.current.size >= 2) {
+      didDragRef.current = true;
+      setIsInteracting(true);
+      setHoveredCountry(null);
+    }
+    resetGestureFromPointers();
+  };
+
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (canvas && activePointersRef.current.has(e.pointerId)) {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      activePointersRef.current.set(e.pointerId, { x, y });
+      const pts = Array.from(activePointersRef.current.values());
+      const g = gestureRef.current;
+      if (g && pts.length >= 2) {
+        const [a, b] = pts;
+        const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const dist = Math.max(10, Math.hypot(b.x - a.x, b.y - a.y));
+        const nextZoom = Math.max(
+          MIN_PROJ_ZOOM,
+          Math.min(MAX_PROJ_ZOOM, g.startZoom * (dist / Math.max(10, g.startDist))),
+        );
+        const ratio = nextZoom / Math.max(0.01, g.startZoom);
+        const oldCx = mapper.baseCx + g.startPanX;
+        const oldCy = mapper.baseCy + g.startPanY;
+        const rawPanX = center.x - mapper.baseCx - (g.startCenter.x - oldCx) * ratio;
+        const rawPanY = center.y - mapper.baseCy - (g.startCenter.y - oldCy) * ratio;
+        const [cPanX, cPanY] = clampPan(rawPanX, rawPanY, nextZoom);
+        didDragRef.current = true;
+        setIsInteracting(true);
+        setViewState({ zoom: nextZoom, panX: cPanX, panY: cPanY, forProj: projection });
+        return;
+      }
+      if (g && pts.length === 1) {
+        const dx = pts[0].x - g.startCenter.x;
+        const dy = pts[0].y - g.startCenter.y;
+        if (!didDragRef.current && Math.hypot(dx, dy) > 5) {
+          didDragRef.current = true;
+          setIsInteracting(true);
+          setHoveredCountry(null);
+        }
+        if (didDragRef.current) {
+          const [cPanX, cPanY] = clampPan(g.startPanX + dx, g.startPanY + dy, g.startZoom);
+          setViewState({ zoom: g.startZoom, panX: cPanX, panY: cPanY, forProj: projection });
+        }
+        return;
+      }
+    }
+
+    if (e.pointerType === 'touch') return;
     const hit = lookupIdAtPoint(e.clientX, e.clientY);
     if (!hit || hit.id === 0) {
       setHoveredCountry(null);
@@ -1038,7 +1403,21 @@ export function WorldProjectionCanvas({
     setHoveredCountry({ iso3: info.iso3, nameJa: info.nameJa, x: hit.x, y: hit.y });
   };
 
+  const handlePointerEnd = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.delete(e.pointerId);
+      resetGestureFromPointers();
+    }
+  };
+
   const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (didDragRef.current) {
+      didDragRef.current = false;
+      return;
+    }
     if (projection === 'azimuthal_eq' && azClickMode === 'recenter') {
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -1083,113 +1462,201 @@ export function WorldProjectionCanvas({
     >
       <canvas
         ref={canvasRef}
+        onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
         onPointerLeave={() => setHoveredCountry(null)}
         onClick={handleClick}
-        className={`h-full w-full ${
-          projection === 'azimuthal_eq' && azClickMode === 'recenter'
-            ? 'cursor-crosshair'
-            : hoveredCountry
-              ? 'cursor-pointer'
-              : 'cursor-default'
+        className={`h-full w-full touch-none ${
+          isInteracting
+            ? 'cursor-grabbing'
+            : projection === 'azimuthal_eq' && azClickMode === 'recenter'
+              ? 'cursor-crosshair'
+              : hoveredCountry
+                ? 'cursor-pointer'
+                : 'cursor-grab'
         }`}
       />
 
-      {/* 右上：図法オプション（正距方位中心地 / テイソー歪み円 / 大圏航路） */}
-      <div className="absolute right-3 top-14 z-10 flex max-w-[340px] flex-col items-end gap-1.5 md:top-3">
-        <div className="flex flex-wrap justify-end gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-md backdrop-blur-xs text-[11px]">
-          <button
-            type="button"
-            onClick={() => setShowTissot((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold transition ${
-              showTissot
-                ? 'border-rose-500 bg-rose-50 text-rose-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-            title="各地点の面積・角度の歪みを小円（ティソー指示楕円）で表示"
-          >
-            <CircleDot className="h-3.5 w-3.5" />
-            歪み円
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowGraticule((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold transition ${
-              showGraticule
-                ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Compass className="h-3.5 w-3.5" />
-            経緯線
-          </button>
-          <select
-            value={gcPresetId}
-            onChange={(e) => setGcPresetId(e.target.value)}
-            aria-label="大圏航路オーバーレイ"
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold text-slate-700 focus:border-indigo-500 focus:outline-none"
-          >
-            <option value="none">大圏航路: なし</option>
-            {GREAT_CIRCLE_PRESETS.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </div>
+      {/* 左上：通常地図へ戻るボタン（図法紹介ビュー専用） */}
+      <div className="absolute left-2.5 top-2.5 z-10 md:left-3 md:top-3">
+        <button
+          type="button"
+          onClick={onCloseProjection}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-800 shadow-md backdrop-blur-xs transition hover:bg-slate-50 md:px-3 md:py-2 md:text-xs"
+        >
+          <ArrowLeft className="h-3.5 w-3.5 text-indigo-600" />
+          <span>通常地図</span>
+        </button>
+      </div>
 
-        {gcPreset && gcDistKm !== null && (
-          <div className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/95 px-2.5 py-1 text-[11px] font-extrabold text-rose-900 shadow-xs">
-            <Plane className="h-3.5 w-3.5 text-rose-600" />
-            {gcPreset.label} 大圏距離：約 {gcDistKm.toLocaleString()} km
-          </div>
+      {/* 右上：コンパクトトグルピル */}
+      <div className="absolute right-2.5 top-2.5 z-10 flex flex-col items-end gap-1 sm:flex-row sm:items-center md:right-3 md:top-3">
+        {projection === 'azimuthal_eq' && azClickMode === 'recenter' && (
+          <button
+            type="button"
+            onClick={() => setAzClickMode('detail')}
+            className="order-2 inline-flex items-center gap-1 rounded-xl border border-indigo-500 bg-indigo-600 px-2.5 py-1 text-[10.5px] font-bold text-white shadow-md transition hover:bg-indigo-700 sm:order-1 sm:py-1.5 sm:text-[11px]"
+          >
+            <LocateFixed className="h-3.5 w-3.5" />
+            <span>中心変更中（解除）</span>
+          </button>
         )}
+        <button
+          type="button"
+          onClick={() => setOptionsState({ open: !optionsOpen, forIso3: selectedIso3 })}
+          className={`order-1 inline-flex items-center gap-1 rounded-xl border px-2 py-1.5 text-[11px] font-bold shadow-md backdrop-blur-xs transition sm:order-2 md:px-2.5 ${
+            optionsOpen
+              ? 'border-indigo-400 bg-indigo-50/95 text-indigo-800'
+              : 'border-slate-200 bg-white/95 text-slate-800 hover:bg-slate-50'
+          }`}
+        >
+          <Compass className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+          <span className="max-w-[115px] truncate sm:max-w-[155px]">
+            {projection === 'azimuthal_eq' ? `中心: ${azCenter.label}` : '図法設定'}
+          </span>
+          {optionsOpen ? <ChevronUp className="h-3.5 w-3.5 shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 shrink-0" />}
+        </button>
+      </div>
 
-        {projection === 'azimuthal_eq' && (
-          <div className="w-full rounded-xl border border-indigo-200 bg-white/95 p-2 shadow-md backdrop-blur-xs text-[11px]">
-            <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="font-extrabold text-indigo-900">
-                中心：{azCenter.label}
-              </span>
+      {/* 図法オプション展開パネル（スマホ時はz-50オーバーレイ、PC時は右上ドロップダウン） */}
+      {optionsOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-slate-900/20 md:hidden"
+            onClick={() => setOptionsState({ open: false, forIso3: selectedIso3 })}
+          />
+          <div className="fixed left-2.5 right-2.5 top-14 z-50 max-h-[68vh] space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white/95 p-2.5 text-[11px] shadow-xl backdrop-blur-xs md:absolute md:left-auto md:right-3 md:top-12 md:z-20 md:w-[310px]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
+              <span className="font-extrabold text-slate-800">図法の紹介・オプション</span>
               <button
                 type="button"
-                onClick={() =>
-                  setAzClickMode((m) => (m === 'detail' ? 'recenter' : 'detail'))
-                }
-                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold transition ${
-                  azClickMode === 'recenter'
-                    ? 'border-indigo-600 bg-indigo-600 text-white'
-                    : 'border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100'
-                }`}
+                onClick={() => setOptionsState({ open: false, forIso3: selectedIso3 })}
+                aria-label="図法オプションを閉じる"
+                className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <LocateFixed className="h-3 w-3" />
-                {azClickMode === 'recenter' ? '地図クリックで中心変更中' : 'クリックで中心変更'}
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
-            <div className="mt-1.5 flex flex-wrap gap-1">
-              {AZIMUTHAL_PRESETS.map((p) => (
+
+            <div className="grid grid-cols-4 gap-1 rounded-lg bg-slate-100 p-1">
+              {CUSTOM_PROJECTION_TABS.map((tab) => (
                 <button
-                  key={p.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setAzCenter({ lon: p.lon, lat: p.lat, label: p.label })}
-                  className={`rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
-                    azCenter.label === p.label
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  onClick={() => onChangeProjection(tab.id)}
+                  className={`rounded-md px-1 py-1 text-[10.5px] font-extrabold transition ${
+                    projection === tab.id
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'text-slate-600 hover:bg-white/70 hover:text-slate-900'
                   }`}
                 >
-                  {p.label}
+                  {tab.label}
                 </button>
               ))}
             </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowTissot((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold transition ${
+                  showTissot
+                    ? 'border-rose-500 bg-rose-50 text-rose-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+                title="各地点の面積・角度の歪みを小円（ティソー指示楕円）で表示"
+              >
+                <CircleDot className="h-3.5 w-3.5" />
+                歪み円
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowGraticule((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold transition ${
+                  showGraticule
+                    ? 'border-indigo-400 bg-indigo-50 text-indigo-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <Compass className="h-3.5 w-3.5" />
+                経緯線
+              </button>
+              <select
+                value={gcPresetId}
+                onChange={(e) => setGcPresetId(e.target.value)}
+                aria-label="大圏航路オーバーレイ"
+                className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 font-bold text-slate-700 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="none">大圏航路: なし</option>
+                {GREAT_CIRCLE_PRESETS.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {gcPreset && gcDistKm !== null && (
+              <div className="inline-flex w-full items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50/95 px-2.5 py-1 text-[11px] font-extrabold text-rose-900">
+                <Plane className="h-3.5 w-3.5 text-rose-600" />
+                {gcPreset.label} 大圏距離：約 {gcDistKm.toLocaleString()} km
+              </div>
+            )}
+
+            {projection === 'azimuthal_eq' && (
+              <div className="rounded-lg border border-indigo-200 bg-indigo-50/40 p-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-extrabold text-indigo-900">
+                    中心：{azCenter.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAzClickMode((m) => (m === 'detail' ? 'recenter' : 'detail'))
+                    }
+                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold transition ${
+                      azClickMode === 'recenter'
+                        ? 'border-indigo-600 bg-indigo-600 text-white'
+                        : 'border-indigo-200 bg-white text-indigo-800 hover:bg-indigo-100'
+                    }`}
+                  >
+                    <LocateFixed className="h-3 w-3" />
+                    {azClickMode === 'recenter' ? '地図クリックで中心変更中' : 'クリックで中心変更'}
+                  </button>
+                </div>
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {AZIMUTHAL_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setAzCenter({ lon: p.lon, lat: p.lat, label: p.label });
+                        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                          setOptionsState({ open: false, forIso3: selectedIso3 });
+                        }
+                      }}
+                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold transition ${
+                        azCenter.label === p.label
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {/* ホバーツールチップ */}
       {hoveredCountry && (
         <div
-          className="pointer-events-none absolute z-20 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs"
+          className="pointer-events-none absolute z-20 hidden rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 shadow-md backdrop-blur-xs md:block"
           style={{
             left: Math.min(size.w - 190, Math.max(8, hoveredCountry.x + 12)),
             top: Math.max(8, hoveredCountry.y - 34),
@@ -1202,19 +1669,36 @@ export function WorldProjectionCanvas({
         </div>
       )}
 
-      {/* 下部：図法解説＆共テ出題ポイントカード */}
-      <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 w-[calc(100%-24px)] max-w-2xl -translate-x-1/2">
-        <div className="pointer-events-auto rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-md backdrop-blur-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 text-xs font-black text-slate-900">
-              <Info className="h-3.5 w-3.5 text-indigo-600" />
-              {guide.name}
+      {/* 下部：図法解説ピル（クリックで詳細展開、スマホ国詳細表示時は自動非表示） */}
+      <div
+        className={`pointer-events-none absolute bottom-2 left-1/2 z-10 flex w-[calc(100%-24px)] max-w-xl -translate-x-1/2 justify-center ${
+          mobileBottomOffsetVh > 0 ? 'hidden md:flex' : 'flex'
+        }`}
+      >
+        <div className="pointer-events-auto overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-md backdrop-blur-xs">
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-black text-slate-900 hover:bg-slate-50"
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              <Info className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+              <span className="truncate">{guide.name}</span>
             </span>
-            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
-              {guide.propertyBadge}
-            </span>
-          </div>
-          <p className="mt-0.5 text-[11px] leading-snug text-slate-600">{guide.description}</p>
+            {guideOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            ) : (
+              <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+            )}
+          </button>
+          {guideOpen && (
+            <div className="border-t border-slate-100 px-3 py-2">
+              <span className="inline-block rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-extrabold text-indigo-800">
+                {guide.propertyBadge}
+              </span>
+              <p className="mt-1 text-[11px] leading-snug text-slate-600">{guide.description}</p>
+            </div>
+          )}
         </div>
       </div>
     </div>

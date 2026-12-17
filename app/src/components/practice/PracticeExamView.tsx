@@ -12,7 +12,6 @@ import {
   ListChecks,
   MapPin,
   MessageSquare,
-  Pencil,
   Play,
   RefreshCw,
   RotateCcw,
@@ -25,12 +24,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ChangeEvent, type Ref } from 'react';
-import {
-  SAVED_MARK_META,
-  SAVED_MARK_ORDER,
-  useSavedQuestions,
-  type SavedQuestionMark,
-} from '../../hooks/useSavedQuestions';
+import { useSavedQuestions } from '../../hooks/useSavedQuestions';
 import {
   buildShareUrl,
   copyTextToClipboard,
@@ -751,54 +745,21 @@ export function PracticeExamView({
     savedCount,
     isDrillSaved,
     isMiniMockSaved,
-    getDrillMarks,
-    getMiniMockMarks,
     toggleSaveDrill,
     toggleSaveMiniMock,
-    toggleDrillMark,
-    toggleMiniMockMark,
-    toggleItemMark,
-    updateItemMemo,
     removeSaved,
     clearAllSaved,
     exportSavedJson,
     importSavedJson,
   } = useSavedQuestions();
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [shareModal, setShareModal] = useState<{ label: string; url: string; copied: boolean } | null>(
+    null,
+  );
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState<boolean>(false);
-  const [savedMarkFilter, setSavedMarkFilter] = useState<'all' | 'unmarked' | SavedQuestionMark>('all');
-  const [editingMemoId, setEditingMemoId] = useState<string | null>(null);
-  const [memoDraft, setMemoDraft] = useState<string>('');
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const shareTimerRef = useRef<number | null>(null);
-
-  const savedMarkStats = useMemo(() => {
-    const counts: Record<SavedQuestionMark | 'unmarked', number> = {
-      important: 0,
-      weak: 0,
-      check: 0,
-      mastered: 0,
-      unmarked: 0,
-    };
-    for (const item of savedItems) {
-      const ms = item.marks ?? [];
-      if (ms.length === 0) {
-        counts.unmarked += 1;
-      } else {
-        for (const m of ms) counts[m] += 1;
-      }
-    }
-    return counts;
-  }, [savedItems]);
-
-  const filteredSavedItems = useMemo(() => {
-    if (savedMarkFilter === 'all') return savedItems;
-    if (savedMarkFilter === 'unmarked') {
-      return savedItems.filter((item) => (item.marks ?? []).length === 0);
-    }
-    return savedItems.filter((item) => (item.marks ?? []).includes(savedMarkFilter));
-  }, [savedItems, savedMarkFilter]);
 
   useEffect(() => {
     return () => {
@@ -822,10 +783,11 @@ export function PracticeExamView({
     try {
       const url = await buildShareUrl(payload);
       const copied = await copyTextToClipboard(url);
+      setShareModal({ label, url, copied });
       if (copied) {
         showShareNotice(`${label}の共有URLをコピーしました（サーバー保存なし・URL内包）`);
       } else {
-        showShareNotice(`共有URLを生成しました: ${url.slice(0, 64)}...`);
+        showShareNotice(`${label}の共有URLを生成しました`);
       }
     } catch {
       showShareNotice('共有URLの生成に失敗しました。');
@@ -1111,33 +1073,15 @@ export function PracticeExamView({
                   onClick={() => toggleSaveMiniMock(mockSet)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                     isMiniMockSaved(mockSet)
-                      ? 'border-amber-400 bg-amber-50 text-amber-800'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      ? 'border-amber-300 bg-amber-50 text-amber-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
                   }`}
-                  title="この10問セットをブラウザに保存"
+                  title="この10問セットをブックマークに保存"
+                  aria-label="10問セットをブックマーク保存"
                 >
-                  <Bookmark className={`h-3 w-3 ${isMiniMockSaved(mockSet) ? 'fill-amber-400 text-amber-500' : ''}`} />
-                  {isMiniMockSaved(mockSet) ? '10問保存済' : '10問保存'}
+                  <Bookmark className={`h-3.5 w-3.5 ${isMiniMockSaved(mockSet) ? 'fill-amber-400 text-amber-500' : 'text-slate-400'}`} />
+                  <span>{isMiniMockSaved(mockSet) ? '保存済' : '10問保存'}</span>
                 </button>
-                {SAVED_MARK_ORDER.slice(0, 2).map((mk) => {
-                  const meta = SAVED_MARK_META[mk];
-                  const active = getMiniMockMarks(mockSet).includes(mk);
-                  return (
-                    <button
-                      key={mk}
-                      type="button"
-                      onClick={() => toggleMiniMockMark(mockSet, mk)}
-                      className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition ${
-                        active
-                          ? meta.activeClass
-                          : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-100'
-                      }`}
-                      title={`10問セットに「${meta.label}」マークを付けて保存`}
-                    >
-                      {meta.shortLabel}
-                    </button>
-                  );
-                })}
                 <button
                   type="button"
                   onClick={() => handleSharePayload({ v: 1, kind: 'minimock', questions: mockSet }, '10問ミニ模試')}
@@ -1157,22 +1101,6 @@ export function PracticeExamView({
             )}
           </div>
         </div>
-        {shareNotice && (
-          <div className="mx-auto mt-2 flex max-w-6xl items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-bold text-emerald-900">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="h-3.5 w-3.5 text-emerald-600" />
-              {shareNotice}
-            </span>
-            <button
-              type="button"
-              onClick={() => setShareNotice(null)}
-              className="rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
-              aria-label="通知を閉じる"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Mode 1: データ連動無限ドリル */}
@@ -1255,40 +1183,21 @@ export function PracticeExamView({
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1">
-                    {SAVED_MARK_ORDER.map((mk) => {
-                      const meta = SAVED_MARK_META[mk];
-                      const active = getDrillMarks(currentDrill).includes(mk);
-                      return (
-                        <button
-                          key={mk}
-                          type="button"
-                          onClick={() => toggleDrillMark(currentDrill, mk)}
-                          className={`rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold transition ${
-                            active
-                              ? meta.activeClass
-                              : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
-                          }`}
-                          title={`「${meta.label}」マークを付けて保存・切替`}
-                        >
-                          {meta.shortLabel}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => toggleSaveDrill(currentDrill)}
-                      className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                      className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition ${
                         isDrillSaved(currentDrill)
-                          ? 'border-amber-400 bg-amber-50 text-amber-800'
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          ? 'border-amber-300 bg-amber-50 text-amber-500'
+                          : 'border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-600'
                       }`}
-                      title="この問題をこのブラウザに保存する（サーバー保存なし）"
+                      aria-label={isDrillSaved(currentDrill) ? 'ブックマーク解除' : 'ブックマーク保存'}
+                      title={isDrillSaved(currentDrill) ? 'ブックマーク解除' : 'この問題をブックマークに保存'}
                     >
                       <Bookmark
-                        className={`h-3 w-3 ${isDrillSaved(currentDrill) ? 'fill-amber-400 text-amber-500' : ''}`}
+                        className={`h-4 w-4 ${isDrillSaved(currentDrill) ? 'fill-amber-400 text-amber-500' : ''}`}
                       />
-                      {isDrillSaved(currentDrill) ? '保存済' : '保存'}
                     </button>
                     <button
                       type="button"
@@ -1629,40 +1538,21 @@ export function PracticeExamView({
                               {curQ.genreLabel}
                             </span>
                           </div>
-                          <div className="flex flex-wrap items-center gap-1">
-                            {SAVED_MARK_ORDER.map((mk) => {
-                              const meta = SAVED_MARK_META[mk];
-                              const active = getDrillMarks(curQ).includes(mk);
-                              return (
-                                <button
-                                  key={mk}
-                                  type="button"
-                                  onClick={() => toggleDrillMark(curQ, mk)}
-                                  className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition ${
-                                    active
-                                      ? meta.activeClass
-                                      : 'border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'
-                                  }`}
-                                  title={`第${mockIndex + 1}問に「${meta.label}」マークを付けて保存`}
-                                >
-                                  {meta.shortLabel}
-                                </button>
-                              );
-                            })}
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => toggleSaveDrill(curQ)}
-                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
+                              className={`inline-flex items-center justify-center rounded-lg border p-1.5 transition ${
                                 isDrillSaved(curQ)
-                                  ? 'border-amber-400 bg-amber-50 text-amber-800'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                  ? 'border-amber-300 bg-amber-50 text-amber-500'
+                                  : 'border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-600'
                               }`}
-                              title="この1問を保存"
+                              aria-label={isDrillSaved(curQ) ? 'ブックマーク解除' : 'ブックマーク保存'}
+                              title={isDrillSaved(curQ) ? 'ブックマーク解除' : 'この問題をブックマークに保存'}
                             >
                               <Bookmark
-                                className={`h-3 w-3 ${isDrillSaved(curQ) ? 'fill-amber-400 text-amber-500' : ''}`}
+                                className={`h-4 w-4 ${isDrillSaved(curQ) ? 'fill-amber-400 text-amber-500' : ''}`}
                               />
-                              <span className="hidden sm:inline">{isDrillSaved(curQ) ? '保存済' : '保存'}</span>
                             </button>
                             <button
                               type="button"
@@ -1919,221 +1809,218 @@ export function PracticeExamView({
 
             {savedItems.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-xs leading-relaxed text-slate-500">
-                保存された問題はまだありません。<br />
-                無限ドリルやミニ模試の問題カード右上にある「★重要・要復習・確認・習得」や「保存」ボタンを押すとここに蓄積されます。
+                ブックマークされた問題はまだありません。<br />
+                無限ドリルやミニ模試の問題カード右上にあるブックマーク記号を押すとここに保存されます。
               </div>
             ) : (
-              <>
-                {/* マーク別フィルタバー */}
-                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[11px] shadow-2xs">
-                  <span className="font-bold text-slate-500">マーク絞り込み：</span>
-                  <button
-                    type="button"
-                    onClick={() => setSavedMarkFilter('all')}
-                    className={`rounded-full border px-2.5 py-0.5 font-bold transition ${
-                      savedMarkFilter === 'all'
-                        ? 'border-indigo-600 bg-indigo-600 text-white'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    すべて ({savedItems.length})
-                  </button>
-                  {SAVED_MARK_ORDER.map((mk) => {
-                    const meta = SAVED_MARK_META[mk];
-                    const active = savedMarkFilter === mk;
-                    return (
-                      <button
-                        key={mk}
-                        type="button"
-                        onClick={() => setSavedMarkFilter(mk)}
-                        className={`rounded-full border px-2.5 py-0.5 font-bold transition ${
-                          active
-                            ? `${meta.activeClass} ring-1 ring-current`
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        {meta.shortLabel} ({savedMarkStats[mk]})
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setSavedMarkFilter('unmarked')}
-                    className={`rounded-full border px-2.5 py-0.5 font-bold transition ${
-                      savedMarkFilter === 'unmarked'
-                        ? 'border-slate-700 bg-slate-700 text-white'
-                        : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    未マーク ({savedMarkStats.unmarked})
-                  </button>
-                </div>
+              <div className="space-y-2.5">
+                {savedItems.map((item) => {
+                  const dateLabel = new Date(item.savedAt).toLocaleString('ja-JP', {
+                    month: 'numeric',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  });
+                  const sharePayload: SharedPracticePayload | null =
+                    item.kind === 'drill' && item.question
+                      ? { v: 1, kind: 'drill', question: item.question }
+                      : item.kind === 'minimock' && item.questions
+                        ? { v: 1, kind: 'minimock', questions: item.questions }
+                        : null;
 
-                {filteredSavedItems.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                    選択中のマークが付いた問題はありません。
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {filteredSavedItems.map((item) => {
-                      const dateLabel = new Date(item.savedAt).toLocaleString('ja-JP', {
-                        month: 'numeric',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      });
-                      const itemMarks = item.marks ?? [];
-                      const sharePayload: SharedPracticePayload | null =
-                        item.kind === 'drill' && item.question
-                          ? { v: 1, kind: 'drill', question: item.question }
-                          : item.kind === 'minimock' && item.questions
-                            ? { v: 1, kind: 'minimock', questions: item.questions }
-                            : null;
-
-                      return (
-                        <div
-                          key={item.id}
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-start"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                              <span
-                                className={`rounded-full px-2 py-0.5 font-extrabold ${
-                                  item.kind === 'minimock'
-                                    ? 'bg-indigo-100 text-indigo-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
-                              >
-                                {item.kind === 'minimock' ? '10問セット' : '単品問題'}
-                              </span>
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
-                                {item.genreLabel}
-                              </span>
-                              <span className="text-slate-400">保存: {dateLabel}</span>
-                            </div>
-                            <div className="mt-1 truncate text-sm font-extrabold text-slate-900">
-                              {item.title}
-                            </div>
-                            {item.kind === 'drill' && item.question && (
-                              <div className="mt-0.5 line-clamp-1 text-xs text-slate-500">
-                                {item.question.promptBody}
-                              </div>
-                            )}
-
-                            {/* マーク付け外し＆メモ行 */}
-                            <div className="mt-2 flex flex-wrap items-center gap-1">
-                              {SAVED_MARK_ORDER.map((mk) => {
-                                const meta = SAVED_MARK_META[mk];
-                                const active = itemMarks.includes(mk);
-                                return (
-                                  <button
-                                    key={mk}
-                                    type="button"
-                                    onClick={() => toggleItemMark(item.id, mk)}
-                                    className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold transition ${
-                                      active
-                                        ? meta.badgeClass
-                                        : 'border-slate-200 bg-slate-50 text-slate-400 hover:bg-slate-100 hover:text-slate-700'
-                                    }`}
-                                  >
-                                    {meta.shortLabel}
-                                  </button>
-                                );
-                              })}
-                              {editingMemoId === item.id ? (
-                                <div className="mt-1 flex w-full items-center gap-1 sm:mt-0 sm:w-auto sm:flex-1">
-                                  <input
-                                    type="text"
-                                    value={memoDraft}
-                                    onChange={(e) => setMemoDraft(e.target.value)}
-                                    placeholder="学習メモ（例: ケッペン判別に注意）"
-                                    maxLength={200}
-                                    className="min-w-0 flex-1 rounded border border-indigo-300 px-2 py-0.5 text-[11px] text-slate-800 focus:outline-none"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      updateItemMemo(item.id, memoDraft.trim());
-                                      setEditingMemoId(null);
-                                    }}
-                                    className="rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700"
-                                  >
-                                    保存
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingMemoId(null)}
-                                    className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-200"
-                                  >
-                                    取消
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingMemoId(item.id);
-                                    setMemoDraft(item.memo ?? '');
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-slate-300 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
-                                >
-                                  <Pencil className="h-2.5 w-2.5" />
-                                  {item.memo ? `メモ: ${item.memo}` : 'メモ追加'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                            {sharePayload && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (item.kind === 'drill' && item.question) {
-                                    setMode('drill');
-                                    setIsReviewQueueMode(false);
-                                    setFocusFilter(null);
-                                    setDrillChoice(null);
-                                    setCurrentDrill(item.question);
-                                  } else if (item.kind === 'minimock' && item.questions) {
-                                    setMode('minimock');
-                                    setMockSet(item.questions);
-                                    setMockIndex(0);
-                                    setMockAnswers({});
-                                    setMockFlags({});
-                                    setMockSubmitted(false);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-indigo-700"
-                              >
-                                <Play className="h-3 w-3" /> 解く
-                              </button>
-                            )}
-                            {sharePayload && (
-                              <button
-                                type="button"
-                                onClick={() => handleSharePayload(sharePayload, item.title)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
-                              >
-                                <Share2 className="h-3 w-3" /> URLシェア
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => removeSaved(item.id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
-                              aria-label="保存を削除"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
+                  return (
+                    <div
+                      key={item.id}
+                      className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-extrabold ${
+                              item.kind === 'minimock'
+                                ? 'bg-indigo-100 text-indigo-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {item.kind === 'minimock' ? '10問セット' : '単品問題'}
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">
+                            {item.genreLabel}
+                          </span>
+                          <span className="text-slate-400">保存: {dateLabel}</span>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </>
+                        <div className="mt-1 truncate text-sm font-extrabold text-slate-900">
+                          {item.title}
+                        </div>
+                        {item.kind === 'drill' && item.question && (
+                          <div className="mt-0.5 line-clamp-1 text-xs text-slate-500">
+                            {item.question.promptBody}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        {sharePayload && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (item.kind === 'drill' && item.question) {
+                                setMode('drill');
+                                setIsReviewQueueMode(false);
+                                setFocusFilter(null);
+                                setDrillChoice(null);
+                                setCurrentDrill(item.question);
+                              } else if (item.kind === 'minimock' && item.questions) {
+                                setMode('minimock');
+                                setMockSet(item.questions);
+                                setMockIndex(0);
+                                setMockAnswers({});
+                                setMockFlags({});
+                                setMockSubmitted(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-indigo-700"
+                          >
+                            <Play className="h-3 w-3" /> 解く
+                          </button>
+                        )}
+                        {sharePayload && (
+                          <button
+                            type="button"
+                            onClick={() => handleSharePayload(sharePayload, item.title)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                          >
+                            <Share2 className="h-3 w-3" /> URLシェア
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => removeSaved(item.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700"
+                          aria-label="保存を削除"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 画面下部固定トースト */}
+      {shareNotice && (
+        <div className="fixed bottom-4 left-1/2 z-50 flex max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 shadow-lg">
+          <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+          <span className="truncate">{shareNotice}</span>
+          <button
+            type="button"
+            onClick={() => setShareNotice(null)}
+            className="shrink-0 rounded p-0.5 text-emerald-700 hover:bg-emerald-100"
+            aria-label="通知を閉じる"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* URL共有モーダル（ワンタップコピー・手動コピー・OS共有対応） */}
+      {shareModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs"
+          onClick={() => setShareModal(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Share2 className="h-4 w-4 shrink-0 text-sky-600" />
+                <h3 className="truncate text-sm font-extrabold text-slate-900">
+                  {shareModal.label} を共有
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareModal(null)}
+                aria-label="共有ダイアログを閉じる"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 space-y-2.5">
+              <div
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-bold ${
+                  shareModal.copied
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+                }`}
+              >
+                <Check className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  {shareModal.copied
+                    ? 'クリップボードに共有URLをコピーしました'
+                    : '下のURLを選択してコピーしてください'}
+                </span>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                問題データそのものをURLに埋め込んでいます（サーバー保存なし）。そのまま開くと同じ問題が再現されます。
+              </p>
+
+              <input
+                type="text"
+                readOnly
+                value={shareModal.url}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label="共有URL"
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700 focus:border-sky-500 focus:outline-none"
+              />
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyTextToClipboard(shareModal.url);
+                    setShareModal((prev) => (prev ? { ...prev, copied: ok } : prev));
+                    showShareNotice(ok ? '共有URLをコピーしました' : 'コピーに失敗しました。URL欄から手動コピーしてください');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-sky-700"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  URLをコピー
+                </button>
+                {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator
+                        .share({ title: `${shareModal.label} | 共テ地理ナビ`, url: shareModal.url })
+                        .catch(() => {
+                          // ユーザーキャンセル時は無視
+                        });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-800 hover:bg-indigo-100"
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    アプリで共有
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShareModal(null)}
+                  className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  閉じる
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

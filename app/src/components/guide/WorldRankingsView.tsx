@@ -3,6 +3,8 @@ import type { FeatureCollection, Geometry } from 'geojson';
 import {
   AlertTriangle,
   BarChart3,
+  ChevronDown,
+  ChevronUp,
   Factory,
   Fuel,
   History,
@@ -65,29 +67,66 @@ const CATEGORY_CHIPS: { id: CategoryFilter; label: string; icon: typeof BarChart
 
 const CATEGORY_META: Record<
   RankingCategory,
-  { label: string; badgeClass: string; barColor: string }
+  { label: string; badgeClass: string }
 > = {
   agriculture: {
     label: '農林水産',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    barColor: 'bg-emerald-500',
   },
   resource: {
     label: '資源・発電',
     badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
-    barColor: 'bg-amber-500',
   },
   industry: {
     label: '工業・貿易',
     badgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-    barColor: 'bg-indigo-500',
   },
   society: {
     label: '人口・生活・観光',
     badgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
-    barColor: 'bg-rose-500',
   },
 };
+
+const STACKED_SEGMENT_COLORS: { bg: string; text: string }[] = [
+  { bg: '#2563eb', text: '#ffffff' },
+  { bg: '#059669', text: '#ffffff' },
+  { bg: '#d97706', text: '#ffffff' },
+  { bg: '#dc2626', text: '#ffffff' },
+  { bg: '#7c3aed', text: '#ffffff' },
+  { bg: '#0891b2', text: '#ffffff' },
+  { bg: '#db2777', text: '#ffffff' },
+];
+
+const SHORT_COUNTRY_NAME: Record<string, string> = {
+  アメリカ合衆国: '米国',
+  オーストラリア: '豪州',
+  サウジアラビア: 'サウジ',
+  アラブ首長国連邦: 'UAE',
+  コンゴ民主共和国: 'コンゴ民',
+  イギリス: '英国',
+  ニュージーランド: 'NZ',
+  南アフリカ共和国: '南ア',
+  南アフリカ: '南ア',
+  コートジボワール: 'コートジ',
+  ブルキナファソ: 'ブルキナ',
+  パプアニューギニア: 'PNG',
+  カザフスタン: 'カザフ',
+  ウズベキスタン: 'ウズベク',
+  アゼルバイジャン: 'アゼルバイ',
+  トルクメニスタン: 'トルクメ',
+  アフガニスタン: 'アフガン',
+  バングラデシュ: 'バングラ',
+};
+
+function shortCountryName(nameJa: string): string {
+  return SHORT_COUNTRY_NAME[nameJa] ?? nameJa;
+}
+
+function formatStatVal(value: number): string {
+  return Number.isInteger(value)
+    ? value.toLocaleString()
+    : value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
 
 function ScatterPlotCard({
   chart,
@@ -284,67 +323,135 @@ function ScatterPlotCard({
   );
 }
 
-function RankingBars({
+function StackedRankingBar({
+  label,
   entries,
   unit,
-  barColor,
   onSelectCountry,
+  onHighlightSeries,
 }: {
+  label: string;
   entries: RankingEntry[];
   unit: string;
-  barColor: string;
   onSelectCountry: (iso3: string) => void;
+  onHighlightSeries?: () => void;
 }) {
-  const maxVal = Math.max(...entries.map((e) => e.value), 1);
+  if (entries.length === 0) return null;
+
+  const hasShare = entries.some((e) => e.sharePct != null);
+  const shareSum = entries.reduce((acc, e) => acc + Math.max(0, e.sharePct ?? 0), 0);
+  const isWorldShare = hasShare && shareSum > 0 && shareSum <= 100.5;
+  const valSum = entries.reduce((acc, e) => acc + Math.max(0, e.value), 0);
+
+  const segments = entries.map((ent, idx) => {
+    const pct = isWorldShare
+      ? shareSum > 100
+        ? (Math.max(0, ent.sharePct ?? 0) / shareSum) * 100
+        : Math.max(0, ent.sharePct ?? 0)
+      : valSum > 0
+        ? (Math.max(0, ent.value) / valSum) * 100
+        : 100 / entries.length;
+    const color = STACKED_SEGMENT_COLORS[idx % STACKED_SEGMENT_COLORS.length];
+    const pctText =
+      isWorldShare && ent.sharePct != null
+        ? `${Number.isInteger(ent.sharePct) ? ent.sharePct : ent.sharePct.toFixed(1)}%`
+        : formatStatVal(ent.value);
+    return { ent, idx, pct, color, pctText };
+  });
+
+  const otherPct = isWorldShare ? Math.max(0, 100 - shareSum) : 0;
+
   return (
-    <div className="space-y-1.5">
-      {entries.map((ent, idx) => {
-        const widthPct = Math.max(6, Math.round((ent.value / maxVal) * 100));
-        return (
+    <div className="space-y-1">
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-extrabold text-slate-700">{label}</span>
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-500">
+            {isWorldShare ? '世界シェア100%' : `上位比 (${unit})`}
+          </span>
+        </div>
+        {onHighlightSeries && (
           <button
-            key={`${ent.iso3}-${ent.nameJa}-${idx}`}
             type="button"
-            onClick={() => onSelectCountry(ent.iso3)}
-            className="group block w-full rounded-lg border border-transparent p-1.5 text-left transition hover:border-indigo-200 hover:bg-indigo-50/40"
+            onClick={onHighlightSeries}
+            className="inline-flex shrink-0 items-center gap-0.5 rounded border border-cyan-200 bg-cyan-50 px-1.5 py-0.5 text-[10px] font-bold text-cyan-800 hover:bg-cyan-100"
+            title={`${label}の上位国を地図上でハイライト`}
           >
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded text-[10px] font-extrabold ${
-                    idx === 0
-                      ? 'bg-amber-400 text-amber-950'
-                      : idx <= 2
-                        ? 'bg-slate-700 text-white'
-                        : 'bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  {idx + 1}
-                </span>
-                <span className="truncate font-bold text-slate-900 group-hover:text-indigo-700">
-                  {ent.nameJa}
-                </span>
-              </div>
-              <span className="shrink-0 font-mono text-[11px] font-bold text-slate-700">
-                {ent.value.toLocaleString()} {unit}
-                {ent.sharePct != null && (
-                  <span className="ml-1 text-[10px] font-semibold text-slate-500">
-                    ({ent.sharePct}%)
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-              <div
-                className={`h-full rounded-full ${barColor} transition-all`}
-                style={{ width: `${widthPct}%` }}
-              />
-            </div>
-            {ent.note && (
-              <p className="mt-0.5 text-[10.5px] leading-snug text-slate-500">{ent.note}</p>
-            )}
+            <MapPin className="h-2.5 w-2.5" />
+            地図
           </button>
-        );
-      })}
+        )}
+      </div>
+
+      {/* 横向き 100% 積み上げ帯グラフ */}
+      <div className="flex h-7 w-full overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+        {segments.map(({ ent, idx, pct, color, pctText }) => {
+          const tip = `${idx + 1}位 ${ent.nameJa}: ${formatStatVal(ent.value)} ${unit}${
+            ent.sharePct != null ? ` (${ent.sharePct}%)` : ''
+          }${ent.note ? ` — ${ent.note}` : ''}`;
+          return (
+            <button
+              key={`${ent.iso3}-${ent.nameJa}-${idx}`}
+              type="button"
+              onClick={() => onSelectCountry(ent.iso3)}
+              style={{ width: `${pct}%`, backgroundColor: color.bg, color: color.text }}
+              title={tip}
+              className="flex min-w-0 cursor-pointer items-center justify-center border-r border-white/40 px-0.5 text-[10px] font-extrabold leading-none transition last:border-r-0 hover:brightness-110"
+            >
+              {pct >= 13 ? (
+                <span className="truncate">
+                  {shortCountryName(ent.nameJa)} {pctText}
+                </span>
+              ) : pct >= 6.5 ? (
+                <span className="truncate">{pctText}</span>
+              ) : null}
+            </button>
+          );
+        })}
+        {otherPct >= 0.5 && (
+          <div
+            style={{ width: `${otherPct}%` }}
+            title={`その他（約${otherPct.toFixed(1)}%）`}
+            className="flex min-w-0 items-center justify-center bg-slate-200 px-0.5 text-[9.5px] font-bold text-slate-600"
+          >
+            {otherPct >= 11 ? <span className="truncate">他 {Math.round(otherPct)}%</span> : null}
+          </div>
+        )}
+      </div>
+
+      {/* 凡例チップ（タップで国詳細へジャンプ） */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] leading-tight">
+        {segments.map(({ ent, idx, color }) => {
+          const valLabel =
+            isWorldShare && ent.sharePct != null
+              ? `${ent.sharePct}%`
+              : `${formatStatVal(ent.value)}${unit && !unit.includes('%') ? ` ${unit}` : unit === '%' ? '%' : ''}`;
+          return (
+            <button
+              key={`leg-${ent.iso3}-${ent.nameJa}-${idx}`}
+              type="button"
+              onClick={() => onSelectCountry(ent.iso3)}
+              title={`${formatStatVal(ent.value)} ${unit}${ent.note ? ` / ${ent.note}` : ''}`}
+              className="inline-flex items-center gap-1 rounded px-0.5 py-0.5 text-slate-700 hover:bg-indigo-50 hover:text-indigo-800"
+            >
+              <span
+                className="inline-block h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: color.bg }}
+              />
+              <span className="font-bold">
+                {idx + 1}.{shortCountryName(ent.nameJa)}
+              </span>
+              <span className="font-mono text-[10px] text-slate-500">{valLabel}</span>
+            </button>
+          );
+        })}
+        {otherPct >= 0.5 && (
+          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+            <span className="inline-block h-2 w-2 rounded-full bg-slate-300" />
+            他 {otherPct.toFixed(1)}%
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -362,23 +469,19 @@ function RankingCard({
   onHighlightCountries: (label: string, iso3s: string[]) => void;
   onPracticeCategory?: (opts: { category: string; label: string }) => void;
 }) {
-  const [viewSet, setViewSet] = useState<'primary' | 'secondary'>('primary');
+  const [memoOpen, setMemoOpen] = useState(false);
   const meta = CATEGORY_META[item.category] ?? CATEGORY_META.industry;
   const hasSecondary = Boolean(item.secondaryTop && item.secondaryTop.length > 0);
-  const currentEntries =
-    viewSet === 'secondary' && item.secondaryTop ? item.secondaryTop : item.primaryTop;
-  const currentLabel =
-    viewSet === 'secondary' && item.secondaryLabel ? item.secondaryLabel : item.primaryLabel;
 
   return (
     <article
       id={`ranking-${item.id}`}
-      className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-2xs transition ${
+      className={`flex flex-col justify-between rounded-xl border bg-white p-3 shadow-2xs transition ${
         isFocused ? 'border-cyan-500 ring-2 ring-cyan-200' : 'border-slate-200'
       }`}
     >
-      <div>
-        <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="space-y-2.5">
+        <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span
@@ -390,90 +493,126 @@ function RankingCard({
                 {item.source}（{item.dataYear}）
               </span>
             </div>
-            <h3 className="mt-1 text-sm font-extrabold text-slate-900 md:text-[15px]">
+            <h3 className="mt-1 text-sm font-extrabold leading-snug text-slate-900">
               {item.title}
             </h3>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1">
-            {onPracticeCategory && (
-              <button
-                type="button"
-                onClick={() =>
-                  onPracticeCategory({
-                    category: item.category,
-                    label: `${meta.label}（${item.title.split('（')[0]}）`,
-                  })
-                }
-                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
-                title="この統計分野の演習問題へ進む"
-              >
-                <Sparkles className="h-3 w-3" />
-                演習
-              </button>
-            )}
+          {onPracticeCategory && (
             <button
               type="button"
               onClick={() =>
-                onHighlightCountries(
-                  `${item.title.split('（')[0]}：${currentLabel}`,
-                  Array.from(new Set(currentEntries.map((e) => e.iso3))),
-                )
+                onPracticeCategory({
+                  category: item.category,
+                  label: `${meta.label}（${item.title.split('（')[0]}）`,
+                })
               }
-              className="inline-flex items-center gap-1 rounded-lg border border-cyan-300 bg-cyan-50 px-2.5 py-1 text-[11px] font-bold text-cyan-800 hover:bg-cyan-100"
-              title="上位国を世界地図上でハイライト表示"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[10.5px] font-bold text-indigo-800 hover:bg-indigo-100"
+              title="この統計分野の演習問題へ進む"
             >
-              <MapPin className="h-3 w-3" />
-              地図で分布
-            </button>
-          </div>
-        </div>
-
-        {/* 生産 vs 輸出 等の切替 */}
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setViewSet('primary')}
-            className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
-              viewSet === 'primary'
-                ? 'bg-slate-800 text-white'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            {item.primaryLabel}
-          </button>
-          {hasSecondary && item.secondaryLabel && (
-            <button
-              type="button"
-              onClick={() => setViewSet('secondary')}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${
-                viewSet === 'secondary'
-                  ? 'bg-cyan-700 text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {item.secondaryLabel}
+              <Sparkles className="h-3 w-3" />
+              演習
             </button>
           )}
         </div>
 
-        <div className="mt-2.5">
-          <RankingBars
-            entries={currentEntries}
+        {/* 主要指標・比較指標を切り替えなしで同時に100%積み上げ横帯グラフ表示 */}
+        <div className="space-y-2.5">
+          <StackedRankingBar
+            label={item.primaryLabel}
+            entries={item.primaryTop}
             unit={item.unit}
-            barColor={viewSet === 'secondary' ? 'bg-cyan-600' : meta.barColor}
             onSelectCountry={onSelectCountry}
+            onHighlightSeries={() =>
+              onHighlightCountries(
+                `${item.title.split('（')[0]}：${item.primaryLabel}`,
+                Array.from(new Set(item.primaryTop.map((e) => e.iso3))),
+              )
+            }
           />
+          {hasSecondary && item.secondaryTop && (
+            <div className="border-t border-slate-100 pt-2">
+              <StackedRankingBar
+                label={item.secondaryLabel ?? '比較指標'}
+                entries={item.secondaryTop}
+                unit={item.unit}
+                onSelectCountry={onSelectCountry}
+                onHighlightSeries={() =>
+                  onHighlightCountries(
+                    `${item.title.split('（')[0]}：${item.secondaryLabel ?? '比較指標'}`,
+                    Array.from(new Set((item.secondaryTop ?? []).map((e) => e.iso3))),
+                  )
+                }
+              />
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 共テ引っ掛け・判別ポイント */}
-      <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/75 p-2.5 text-[11.5px] leading-relaxed text-amber-950">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-        <div>
-          <span className="font-extrabold">共テ鉄則：</span>
-          {item.examTrap}
-        </div>
+      {/* 共テ引っ掛け・補足メモ（普段は1行コンパクト、タップで全注釈展開） */}
+      <div className="mt-2.5 border-t border-slate-100 pt-2">
+        <button
+          type="button"
+          onClick={() => setMemoOpen((v) => !v)}
+          className="flex w-full items-start justify-between gap-2 rounded-lg bg-amber-50/75 px-2.5 py-1.5 text-left text-[11px] text-amber-950 hover:bg-amber-100/70"
+        >
+          <span className="flex min-w-0 items-start gap-1.5">
+            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+            <span className={memoOpen ? 'leading-relaxed' : 'line-clamp-1 leading-snug'}>
+              <strong className="font-extrabold">共テ鉄則：</strong>
+              {item.examTrap}
+            </span>
+          </span>
+          {memoOpen ? (
+            <ChevronUp className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+          ) : (
+            <ChevronDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+          )}
+        </button>
+        {memoOpen && (
+          <div className="mt-1.5 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[10.5px] text-slate-700">
+            <div>
+              <div className="font-bold text-slate-800">{item.primaryLabel}</div>
+              <ul className="mt-0.5 space-y-0.5">
+                {item.primaryTop.map((e, i) => (
+                  <li key={`p-note-${e.iso3}-${i}`} className="leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => onSelectCountry(e.iso3)}
+                      className="font-bold text-indigo-700 hover:underline"
+                    >
+                      {i + 1}.{e.nameJa}
+                    </button>
+                    ：{formatStatVal(e.value)} {item.unit}
+                    {e.sharePct != null ? ` (${e.sharePct}%)` : ''}
+                    {e.note ? ` — ${e.note}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {hasSecondary && item.secondaryTop && (
+              <div className="border-t border-slate-200 pt-1.5">
+                <div className="font-bold text-slate-800">{item.secondaryLabel ?? '比較指標'}</div>
+                <ul className="mt-0.5 space-y-0.5">
+                  {item.secondaryTop.map((e, i) => (
+                    <li key={`s-note-${e.iso3}-${i}`} className="leading-snug">
+                      <button
+                        type="button"
+                        onClick={() => onSelectCountry(e.iso3)}
+                        className="font-bold text-indigo-700 hover:underline"
+                      >
+                        {i + 1}.{e.nameJa}
+                      </button>
+                      ：{formatStatVal(e.value)} {item.unit}
+                      {e.sharePct != null ? ` (${e.sharePct}%)` : ''}
+                      {e.note ? ` — ${e.note}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -617,21 +756,21 @@ export function WorldRankingsView({
         <div className="mx-auto max-w-6xl space-y-6">
           {mainTab === 'rankings' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                  品目・指標別 ランキング＆共テ判別ポイント（{filteredItems.length}項目）
-                </h2>
-                <span className="text-[11px] text-slate-500">
-                  国名タップで詳細へ /「地図で分布」で上位国を一括ハイライト
-                </span>
-              </div>
-
-              {filteredItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
-                  一致する統計項目がありません。別のキーワードでお試しください。
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-xs font-extrabold tracking-wide text-slate-500 uppercase">
+                    100%積み上げ帯グラフ一覧（{filteredItems.length}品目）
+                  </h2>
+                  <span className="text-[11px] text-slate-500">
+                    帯・国名タップで詳細表示 / 全系列同時表示（切替不要）
+                  </span>
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+
+                {filteredItems.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-xs text-slate-500">
+                    一致する統計項目がありません。別のキーワードでお試しください。
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
                   {filteredItems.map((item) => (
                     <RankingCard
                       key={item.id}

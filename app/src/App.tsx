@@ -798,7 +798,7 @@ export function App() {
         >
           <div className="relative h-full min-w-0 flex-1">
             {returnView && (
-              <div className="pointer-events-auto absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-indigo-300 bg-white/95 p-1 shadow-lg backdrop-blur-xs">
+              <div className="pointer-events-auto absolute left-1/2 top-13 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-indigo-300 bg-white/95 p-1 shadow-lg backdrop-blur-xs md:top-3">
                 <button
                   type="button"
                   onClick={() => {
@@ -845,6 +845,7 @@ export function App() {
               focusedPlace={focusedPlace}
               flyToCountryRequest={flyToCountryRequest}
               mobileBottomOffsetVh={selectedIso3 ? mobileSheetVh : 0}
+              hasReturnBanner={Boolean(returnView)}
               onClearFocusedPlace={handleClearFocusedPlace}
               onClearSearchHighlight={() => {
                 setFilters(EMPTY_FILTERS);
