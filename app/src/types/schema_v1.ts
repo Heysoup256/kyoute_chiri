@@ -104,6 +104,8 @@ export interface ThematicAttributes {
   meanElevationM: number;
   religionMain: string;
   languageFamilyMain: string;
+  colonialMaster?: string;
+  colonialNote?: string;
 }
 
 export interface SectorShare {
@@ -393,7 +395,8 @@ export type GeoLayerType =
   | 'landform_point'
   | 'strait_canal'
   | 'capitals'
-  | 'volcanoes';
+  | 'volcanoes'
+  | 'resources';
 
 export interface GeoLayerProperties {
   id: string;
@@ -426,6 +429,8 @@ export interface GeoCountryProperties {
   languageFamilyMain?: string;
   populationDensity?: number;
   gdpPerCapitaUsd?: number;
+  colonialMaster?: string;
+  colonialNote?: string;
 }
 
 export interface PastExamQuestion {
@@ -468,6 +473,7 @@ export interface LayerVisibilityState {
   strait_canal: boolean;
   capitals: boolean;
   volcanoes: boolean;
+  resources: boolean;
 }
 
 export type SeasonalPhase = 'jan' | 'avg' | 'jul';
@@ -493,8 +499,10 @@ export type MapColorMode =
   | 'orogenic'
   | 'religion'
   | 'language'
+  | 'colonial'
   | 'population_density'
   | 'gdp_per_capita'
+  | 'org_bloc'
   | 'marked'
   | 'plain';
 
@@ -801,4 +809,64 @@ export interface MockQuestionsDataset {
   schemaVersion: string;
   generatedAt: string;
   questions: MockQuestion[];
+}
+
+export type ResourceCategory = 'energy' | 'base_metal' | 'rare_metal' | 'precious';
+
+export type ResourceType =
+  | 'oil'
+  | 'natural_gas'
+  | 'coal'
+  | 'uranium'
+  | 'iron'
+  | 'copper'
+  | 'bauxite'
+  | 'tin'
+  | 'lithium'
+  | 'cobalt'
+  | 'nickel'
+  | 'rare_earth'
+  | 'gold'
+  | 'diamond'
+  | 'silver'
+  | 'platinum';
+
+export interface ResourceSiteProperties {
+  id: string;
+  nameJa: string;
+  resourceType: ResourceType;
+  resourceLabel: string;
+  resourceCategory: ResourceCategory;
+  orogenicType: string;
+  countryIso3: string;
+  importance: ImportanceRank;
+  summary: string;
+}
+
+export interface IntlOrgTier {
+  id: string;
+  label: string;
+  color: string;
+}
+
+export interface IntlOrgMemberInfo {
+  tier: string;
+  statusLabel: string;
+  note?: string;
+}
+
+export interface IntlOrgDefinition {
+  id: string;
+  nameJa: string;
+  shortLabel: string;
+  summary: string;
+  examPoint: string;
+  tiers: IntlOrgTier[];
+  members: Record<string, IntlOrgMemberInfo>;
+}
+
+export interface IntlOrgsDataset {
+  schemaVersion: string;
+  generatedAt: string;
+  orgs: IntlOrgDefinition[];
 }

@@ -33,6 +33,7 @@ import type {
   GeoCountryProperties,
   GeoLayerProperties,
   GeoLayerType,
+  IntlOrgsDataset,
   JapanGeographyDataset,
   LayerVisibilityState,
   MapColorMode,
@@ -103,6 +104,9 @@ export function App() {
     useState<FeatureCollection<Geometry> | null>(null);
   const [volcanoesGeoJson, setVolcanoesGeoJson] =
     useState<FeatureCollection<Geometry> | null>(null);
+  const [resourcesGeoJson, setResourcesGeoJson] =
+    useState<FeatureCollection<Geometry> | null>(null);
+  const [intlOrgsData, setIntlOrgsData] = useState<IntlOrgsDataset | null>(null);
   const [climatePhenomenaGeoJson, setClimatePhenomenaGeoJson] =
     useState<FeatureCollection<Geometry> | null>(null);
   const [thematicRegionsGeoJson, setThematicRegionsGeoJson] =
@@ -253,6 +257,8 @@ export function App() {
           platesRes,
           capsRes,
           volsRes,
+          resourcesRes,
+          intlOrgsRes,
           phenomRes,
           tRegRes,
           tGridRes,
@@ -270,6 +276,8 @@ export function App() {
           fetch(`${base}data/plate_boundaries_v1.geojson`),
           fetch(`${base}data/capitals_v1.geojson`),
           fetch(`${base}data/volcanoes_v1.geojson`),
+          fetch(`${base}data/resources_v1.geojson`),
+          fetch(`${base}data/intl_orgs_v1.json`),
           fetch(`${base}data/climate_phenomena_v1.geojson`),
           fetch(`${base}data/thematic_regions_v1.geojson`),
           fetch(`${base}data/thematic_grid_v1.json`),
@@ -289,6 +297,8 @@ export function App() {
           !platesRes.ok ||
           !capsRes.ok ||
           !volsRes.ok ||
+          !resourcesRes.ok ||
+          !intlOrgsRes.ok ||
           !phenomRes.ok ||
           !tRegRes.ok ||
           !tGridRes.ok ||
@@ -310,6 +320,8 @@ export function App() {
           platesJson,
           capsJson,
           volsJson,
+          resourcesJson,
+          intlOrgsJson,
           phenomJson,
           tRegJson,
           tGridJson,
@@ -327,6 +339,8 @@ export function App() {
           platesRes.json(),
           capsRes.json(),
           volsRes.json(),
+          resourcesRes.json(),
+          intlOrgsRes.json(),
           phenomRes.json(),
           tRegRes.json(),
           tGridRes.json(),
@@ -350,6 +364,8 @@ export function App() {
         setPastExamsData(examsJson as PastExamsDataset);
         setCapitalsGeoJson(capsJson as FeatureCollection<Geometry>);
         setVolcanoesGeoJson(volsJson as FeatureCollection<Geometry>);
+        setResourcesGeoJson(resourcesJson as FeatureCollection<Geometry>);
+        setIntlOrgsData(intlOrgsJson as IntlOrgsDataset);
         setClimatePhenomenaGeoJson(phenomJson as FeatureCollection<Geometry>);
         setThematicRegionsGeoJson(tRegJson as FeatureCollection<Geometry>);
         setThematicGrid(tGridJson as ThematicGridData);
@@ -597,6 +613,8 @@ export function App() {
     !plateBoundariesGeoJson ||
     !capitalsGeoJson ||
     !volcanoesGeoJson ||
+    !resourcesGeoJson ||
+    !intlOrgsData ||
     !climatePhenomenaGeoJson ||
     !thematicRegionsGeoJson ||
     !pastExamsData
@@ -828,6 +846,8 @@ export function App() {
               citiesGeoJson={citiesGeoJson}
               capitalsGeoJson={capitalsGeoJson}
               volcanoesGeoJson={volcanoesGeoJson}
+              resourcesGeoJson={resourcesGeoJson}
+              intlOrgsData={intlOrgsData}
               climatePhenomenaGeoJson={climatePhenomenaGeoJson}
               thematicRegionsGeoJson={thematicRegionsGeoJson}
               thematicGrid={thematicGrid}

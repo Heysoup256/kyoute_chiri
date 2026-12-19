@@ -433,6 +433,72 @@ def main() -> None:
     if local_wind_cnt < 8:
         errors.append(f"climate_phenomena_v1.geojson の局地風(local_wind)数が不足しています ({local_wind_cnt}<8)")
 
+    # 旧宗主国属性・16品目資源産地GeoJSON・国際機関JSONの検証
+    valid_colonial_masters = {
+        "イギリス", "フランス", "スペイン", "ポルトガル", "オランダ", "ベルギー",
+        "ドイツ", "イタリア", "ロシア・ソ連圏", "アメリカ・日本・他", "宗主国（本国）", "独立維持・非植民地",
+    }
+    for f in geo_countries.get("features", []):
+        props = f.get("properties", {})
+        g_iso = props.get("iso3")
+        cm = props.get("colonialMaster")
+        cn = props.get("colonialNote")
+        if cm not in valid_colonial_masters:
+            errors.append(f"geo_countries {g_iso}: 不正な colonialMaster={cm}")
+        if not cn or not str(cn).strip():
+            errors.append(f"geo_countries {g_iso}: colonialNote が空です")
+    for iso3, c in countries.items():
+        th = c.get("thematic") or {}
+        if th.get("colonialMaster") not in valid_colonial_masters or not th.get("colonialNote"):
+            errors.append(f"countries_v1 {iso3}: thematic.colonialMaster / colonialNote が不備です")
+
+    expected_res_types = {
+        "oil", "natural_gas", "coal", "uranium",
+        "iron", "copper", "bauxite", "tin",
+        "lithium", "cobalt", "nickel", "rare_earth",
+        "gold", "diamond", "silver", "platinum",
+    }
+    res_path = DATA_DIR / "resources_v1.geojson"
+    res_feats = []
+    if res_path.exists():
+        res_doc = json.loads(res_path.read_text(encoding="utf-8"))
+        res_feats = res_doc.get("features", [])
+        if len(res_feats) < 80:
+            errors.append(f"resources_v1.geojson の産地数が不足しています ({len(res_feats)}<80)")
+        seen_res_types = set()
+        for rf in res_feats:
+            rp = rf.get("properties", {})
+            coords = (rf.get("geometry") or {}).get("coordinates") or []
+            rt = rp.get("resourceType")
+            seen_res_types.add(rt)
+            if rt not in expected_res_types:
+                errors.append(f"resources_v1 {rp.get('id')}: 未知の resourceType={rt}")
+            if rp.get("countryIso3") not in countries:
+                errors.append(f"resources_v1 {rp.get('id')}: 不正な countryIso3={rp.get('countryIso3')}")
+            if len(coords) != 2 or not (-180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
+                errors.append(f"resources_v1 {rp.get('id')}: 座標が範囲外です {coords}")
+        if seen_res_types != expected_res_types:
+            errors.append(f"resources_v1.geojson の欠落品目: {sorted(expected_res_types - seen_res_types)}")
+    else:
+        errors.append("resources_v1.geojson が存在しません")
+
+    orgs_path = DATA_DIR / "intl_orgs_v1.json"
+    orgs_list = []
+    if orgs_path.exists():
+        orgs_doc = json.loads(orgs_path.read_text(encoding="utf-8"))
+        orgs_list = orgs_doc.get("orgs", [])
+        if len(orgs_list) != 9:
+            errors.append(f"intl_orgs_v1.json の組織数が9ではありません ({len(orgs_list)})")
+        for org in orgs_list:
+            tier_ids = {t.get("id") for t in org.get("tiers", [])}
+            for m_iso, m_info in (org.get("members") or {}).items():
+                if m_iso not in countries:
+                    errors.append(f"intl_orgs {org.get('id')}: 不明な国コード {m_iso}")
+                if m_info.get("tier") not in tier_ids:
+                    errors.append(f"intl_orgs {org.get('id')}/{m_iso}: 不正な tier={m_info.get('tier')}")
+    else:
+        errors.append("intl_orgs_v1.json が存在しません")
+
     if errors:
         print("VALIDATION FAILED:")
         for e in errors:
@@ -448,7 +514,8 @@ def main() -> None:
         f"places={len(places_json['places'])}, orogenic_zones={orogenic_zones}, "
         f"time_sliders={len(time_sliders)}, photo_entries={len(photo_entries)}, mock_questions={len(mock_questions)}, "
         f"flags={flag_ok_count}, sea_depth_cells={sea_depth_cells}, jp_pref_ind={jp_pref_ind_cnt}, "
-        f"us_states={us_states_cnt}, cyclone_tracks={cyc_cnt}, local_winds={local_wind_cnt}"
+        f"us_states={us_states_cnt}, cyclone_tracks={cyc_cnt}, local_winds={local_wind_cnt}, "
+        f"resources={len(res_feats)}, intl_orgs={len(orgs_list)}"
     )
 
 

@@ -3,6 +3,8 @@ import type {
   ImportanceRank,
   LayerVisibilityState,
   MapColorMode,
+  ResourceCategory,
+  ResourceType,
 } from '../types/schema_v1';
 
 /** 公開版（GitHub Pages等）ビルド時は出題履歴のみ表示する */
@@ -78,6 +80,11 @@ export const GEO_LAYER_META: Record<
     color: '#e11d48',
     description: '沈み込み(赤)・海嶺/地溝帯(青)・ホットスポット(紫)',
   },
+  resources: {
+    label: '鉱産・エネルギー資源産地',
+    color: '#b45309',
+    description: '16品目別の産地分布（造山帯と重ねて確認）',
+  },
 };
 
 export const DEFAULT_LAYER_VISIBILITY: LayerVisibilityState = {
@@ -89,6 +96,7 @@ export const DEFAULT_LAYER_VISIBILITY: LayerVisibilityState = {
   strait_canal: true,
   capitals: true,
   volcanoes: true,
+  resources: false,
 };
 
 /** 試験IDの日本語表示名マッピング */
@@ -233,6 +241,171 @@ export const LANGUAGE_COLORS: Record<string, string> = {
   '日本語・朝鮮語・固有語族': '#ec4899',
 };
 
+export const COLONIAL_COLORS: Record<string, string> = {
+  イギリス: '#e11d48',
+  フランス: '#2563eb',
+  スペイン: '#eab308',
+  ポルトガル: '#16a34a',
+  オランダ: '#ea580c',
+  ベルギー: '#a16207',
+  ドイツ: '#475569',
+  イタリア: '#0d9488',
+  'ロシア・ソ連圏': '#7c3aed',
+  'アメリカ・日本・他': '#db2777',
+  '宗主国（本国）': '#0f172a',
+  '独立維持・非植民地': '#06b6d4',
+};
+
+export const RESOURCE_CATEGORY_LABELS: Record<ResourceCategory, string> = {
+  energy: 'エネルギー資源',
+  base_metal: '鉄・非鉄金属',
+  rare_metal: 'レアメタル・EV鉱物',
+  precious: '貴金属・宝石',
+};
+
+export const RESOURCE_TYPE_META: Record<
+  ResourceType,
+  {
+    label: string;
+    badge: string;
+    color: string;
+    category: ResourceCategory;
+    orogenicHint: string;
+  }
+> = {
+  oil: {
+    label: '原油',
+    badge: '油',
+    color: '#1e293b',
+    category: 'energy',
+    orogenicHint: '新期造山帯縁辺・背斜構造・浅海大陸棚',
+  },
+  natural_gas: {
+    label: '天然ガス',
+    badge: 'ガス',
+    color: '#0284c7',
+    category: 'energy',
+    orogenicHint: '堆積盆地・大陸棚・シベリア卓状地',
+  },
+  coal: {
+    label: '石炭',
+    badge: '炭',
+    color: '#52525b',
+    category: 'energy',
+    orogenicHint: '古期造山帯（アパラチア・ルール・豪東部）・一部卓状地',
+  },
+  uranium: {
+    label: 'ウラン',
+    badge: 'U',
+    color: '#65a30d',
+    category: 'energy',
+    orogenicHint: '安定陸塊（楯状地）・内陸堆積盆地',
+  },
+  iron: {
+    label: '鉄鉱石',
+    badge: '鉄',
+    color: '#b91c1c',
+    category: 'base_metal',
+    orogenicHint: '安定陸塊（先カンブリア時代・縞状鉄鉱層）',
+  },
+  copper: {
+    label: '銅',
+    badge: '銅',
+    color: '#ea580c',
+    category: 'base_metal',
+    orogenicHint: '新期造山帯（アンデス等）・中央アフリカ銅帯',
+  },
+  bauxite: {
+    label: 'ボーキサイト',
+    badge: 'ボ',
+    color: '#d97706',
+    category: 'base_metal',
+    orogenicHint: '熱帯の安定陸塊（ラトソル風化残留鉱床）',
+  },
+  tin: {
+    label: 'スズ',
+    badge: '錫',
+    color: '#0f766e',
+    category: 'base_metal',
+    orogenicHint: '東南アジア錫帯・アンデス花崗岩帯',
+  },
+  lithium: {
+    label: 'リチウム',
+    badge: 'Li',
+    color: '#7c3aed',
+    category: 'rare_metal',
+    orogenicHint: '乾燥地の塩湖かん水（南米）・楯状地ペグマタイト（豪）',
+  },
+  cobalt: {
+    label: 'コバルト',
+    badge: 'Co',
+    color: '#1d4ed8',
+    category: 'rare_metal',
+    orogenicHint: '中央アフリカ銅帯（コンゴ民）・熱帯ラテライト',
+  },
+  nickel: {
+    label: 'ニッケル',
+    badge: 'Ni',
+    color: '#059669',
+    category: 'rare_metal',
+    orogenicHint: '熱帯島弧ラテライト（新期造山帯）・北部楯状地',
+  },
+  rare_earth: {
+    label: 'レアアース',
+    badge: 'RE',
+    color: '#9333ea',
+    category: 'rare_metal',
+    orogenicHint: '安定陸塊縁辺（内モンゴル・豪）・イオン吸着鉱床',
+  },
+  gold: {
+    label: '金',
+    badge: '金',
+    color: '#ca8a04',
+    category: 'precious',
+    orogenicHint: '安定陸塊（先カンブリア礫岩層）・新期造山帯鉱脈',
+  },
+  diamond: {
+    label: 'ダイヤモンド',
+    badge: '◆',
+    color: '#0ea5e9',
+    category: 'precious',
+    orogenicHint: '安定陸塊（楯状地深部のキンバーライトパイプ）',
+  },
+  silver: {
+    label: '銀',
+    badge: '銀',
+    color: '#64748b',
+    category: 'precious',
+    orogenicHint: '新期造山帯（メキシコ・アンデス）',
+  },
+  platinum: {
+    label: '白金',
+    badge: 'Pt',
+    color: '#db2777',
+    category: 'precious',
+    orogenicHint: '安定陸塊（先カンブリア時代層状貫入岩体）',
+  },
+};
+
+export const RESOURCE_TYPES_ORDER: ResourceType[] = [
+  'oil',
+  'natural_gas',
+  'coal',
+  'uranium',
+  'iron',
+  'copper',
+  'bauxite',
+  'tin',
+  'lithium',
+  'cobalt',
+  'nickel',
+  'rare_earth',
+  'gold',
+  'diamond',
+  'silver',
+  'platinum',
+];
+
 export const MAP_COLOR_MODES: MapModeMeta[] = [
   {
     id: 'heatmap',
@@ -349,6 +522,23 @@ export const MAP_COLOR_MODES: MapModeMeta[] = [
       label,
       color,
     })),
+  },
+  {
+    id: 'colonial',
+    label: '植民地時代の旧宗主国',
+    shortLabel: '旧宗主国',
+    subtitle: '公用語・宗教・モノカルチャー農業・人為的国境の起源',
+    legend: Object.entries(COLONIAL_COLORS).map(([label, color]) => ({
+      label,
+      color,
+    })),
+  },
+  {
+    id: 'org_bloc',
+    label: '経済統合・国際機関',
+    shortLabel: '国際機関',
+    subtitle: 'EU/ユーロ圏・ASEAN・USMCA・メルコスール・OPEC・BRICS等',
+    legend: [],
   },
   {
     id: 'population_density',
