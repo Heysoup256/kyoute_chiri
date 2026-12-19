@@ -1721,11 +1721,28 @@ export function WorldMap({
           layout: {
             visibility: layerVisRef.current.resources ? 'visible' : 'none',
             'icon-image': ['concat', 'icon-res-', ['get', 'resourceType']],
-            'icon-size':
+            'symbol-sort-key': ['match', ['get', 'importance'], 'S', 0, 'A', 1, 2],
+            'icon-padding': 0.5,
+            'icon-size': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              1,
+              resourceFilterRef.current === 'all' || resourceFilterRef.current.startsWith('cat:')
+                ? 0.62
+                : 0.76,
+              3.5,
               resourceFilterRef.current === 'all' || resourceFilterRef.current.startsWith('cat:')
                 ? 0.78
                 : 0.92,
-            'icon-allow-overlap': true,
+              6,
+              resourceFilterRef.current === 'all' || resourceFilterRef.current.startsWith('cat:')
+                ? 0.94
+                : 1.04,
+            ],
+            'icon-allow-overlap': !(
+              resourceFilterRef.current === 'all' || resourceFilterRef.current.startsWith('cat:')
+            ),
           },
         });
 
@@ -2172,9 +2189,9 @@ export function WorldMap({
                 : undefined,
               actionBtn: p.countryIso3
                 ? {
-                    label: `${cName ?? p.countryIso3} の詳細を開く`,
-                    onClick: () => onSelectCountryRef.current(p.countryIso3!),
-                  }
+                  label: `${cName ?? p.countryIso3} の詳細を開く`,
+                  onClick: () => onSelectCountryRef.current(p.countryIso3!),
+                }
                 : undefined,
             },
           );
@@ -2471,12 +2488,20 @@ export function WorldMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !isStyleReadyRef.current || !map.getLayer('resources-points')) return;
+    const isGrouped = resourceFilter === 'all' || resourceFilter.startsWith('cat:');
     map.setFilter('resources-points', buildResourceFilterExpr(resourceFilter));
-    map.setLayoutProperty(
-      'resources-points',
-      'icon-size',
-      resourceFilter === 'all' || resourceFilter.startsWith('cat:') ? 0.78 : 0.92,
-    );
+    map.setLayoutProperty('resources-points', 'icon-allow-overlap', !isGrouped);
+    map.setLayoutProperty('resources-points', 'icon-size', [
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      1,
+      isGrouped ? 0.62 : 0.76,
+      3.5,
+      isGrouped ? 0.78 : 0.92,
+      6,
+      isGrouped ? 0.94 : 1.04,
+    ]);
   }, [resourceFilter]);
 
   // 気象・大気大循環オーバーレイ更新
@@ -2836,36 +2861,36 @@ export function WorldMap({
 
       {/* 左上：レイヤー＆主題図コンパクトピル＆折りたたみパネル（カスタム図法紹介時は非表示） */}
       {!isCustomProjection && (
-      <div
-        className={`absolute left-2.5 top-2.5 md:left-3 md:top-3 ${controlsOpen ? 'z-20' : 'z-10'
-          }`}
-      >
-        <div className="flex items-center gap-1.5">
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-md backdrop-blur-xs">
-            <button
-              type="button"
-              onClick={() => setControlsOpen((v) => !v)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 md:px-3 md:py-2 md:text-xs"
-            >
-              <Layers className="h-3.5 w-3.5 shrink-0 text-indigo-600 md:h-4 md:w-4" />
-              <span>レイヤー・主題図</span>
-              <span className="max-w-[84px] truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700">
-                {mapColorMode === 'org_bloc' && activeOrg ? activeOrg.shortLabel : activeModeMeta.shortLabel}
-              </span>
-              {layerVisibility.resources && (
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
-                  title="資源産地レイヤー表示中"
-                />
-              )}
-              {controlsOpen ? (
-                <ChevronUp className="h-3.5 w-3.5 md:h-4 md:w-4" />
-              ) : (
-                <ChevronDown className="h-3.5 w-3.5 md:h-4 md:w-4" />
-              )}
-            </button>
+        <div
+          className={`absolute left-2.5 top-2.5 md:left-3 md:top-3 ${controlsOpen ? 'z-20' : 'z-10'
+            }`}
+        >
+          <div className="flex items-center gap-1.5">
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white/95 shadow-md backdrop-blur-xs">
+              <button
+                type="button"
+                onClick={() => setControlsOpen((v) => !v)}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-bold text-slate-800 hover:bg-slate-50 md:px-3 md:py-2 md:text-xs"
+              >
+                <Layers className="h-3.5 w-3.5 shrink-0 text-indigo-600 md:h-4 md:w-4" />
+                <span>レイヤー・主題図</span>
+                <span className="max-w-[84px] truncate rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-extrabold text-indigo-700">
+                  {mapColorMode === 'org_bloc' && activeOrg ? activeOrg.shortLabel : activeModeMeta.shortLabel}
+                </span>
+                {layerVisibility.resources && (
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full bg-amber-500"
+                    title="資源産地レイヤー表示中"
+                  />
+                )}
+                {controlsOpen ? (
+                  <ChevronUp className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5 md:h-4 md:w-4" />
+                )}
+              </button>
+            </div>
           </div>
-        </div>
 
           {controlsOpen && (
             <>
@@ -2911,63 +2936,62 @@ export function WorldMap({
                       ))}
                     </div>
                     <div className="mt-2 space-y-1.5">
-                    {mapColorMode === 'org_bloc' && intlOrgsData ? (
-                      <div className="space-y-1.5 rounded-lg border border-indigo-100 bg-indigo-50/40 p-2">
-                        <select
-                          value={activeOrg?.id ?? selectedOrgId}
-                          onChange={(e) => setSelectedOrgId(e.target.value)}
-                          aria-label="経済統合・国際機関の選択"
-                          className="w-full rounded-md border border-indigo-200 bg-white px-2 py-1 text-[11px] font-extrabold text-slate-800 focus:border-indigo-500 focus:outline-none"
-                        >
-                          {intlOrgsData.orgs.map((org) => (
-                            <option key={org.id} value={org.id}>
-                              {org.nameJa}
-                            </option>
-                          ))}
-                        </select>
-                        {activeOrg && (
-                          <>
-                            <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] text-slate-700">
-                              {activeOrg.tiers.map((t) => (
-                                <div key={t.id} className="flex min-w-0 items-center gap-1.5">
+                      {mapColorMode === 'org_bloc' && intlOrgsData ? (
+                        <div className="space-y-1.5 rounded-lg border border-indigo-100 bg-indigo-50/40 p-2">
+                          <select
+                            value={activeOrg?.id ?? selectedOrgId}
+                            onChange={(e) => setSelectedOrgId(e.target.value)}
+                            aria-label="経済統合・国際機関の選択"
+                            className="w-full rounded-md border border-indigo-200 bg-white px-2 py-1 text-[11px] font-extrabold text-slate-800 focus:border-indigo-500 focus:outline-none"
+                          >
+                            {intlOrgsData.orgs.map((org) => (
+                              <option key={org.id} value={org.id}>
+                                {org.nameJa}
+                              </option>
+                            ))}
+                          </select>
+                          {activeOrg && (
+                            <>
+                              <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[10.5px] text-slate-700">
+                                {activeOrg.tiers.map((t) => (
+                                  <div key={t.id} className="flex min-w-0 items-center gap-1.5">
+                                    <span
+                                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs border border-black/15"
+                                      style={{ backgroundColor: t.color }}
+                                    />
+                                    <span className="truncate">{t.label}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <p className="text-[10px] leading-snug text-slate-600">
+                                {activeOrg.examPoint}
+                              </p>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <div className="text-[10px] leading-snug text-slate-500">
+                            {activeModeMeta.subtitle}
+                          </div>
+                          {activeModeMeta.legend.length > 0 && (
+                            <div
+                              className={`grid gap-x-2 gap-y-1 text-[10.5px] text-slate-700 ${mapColorMode === 'colonial' ? 'grid-cols-3' : 'grid-cols-2'
+                                }`}
+                            >
+                              {activeModeMeta.legend.map((item) => (
+                                <div key={item.label} className="flex min-w-0 items-center gap-1">
                                   <span
                                     className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs border border-black/15"
-                                    style={{ backgroundColor: t.color }}
+                                    style={{ backgroundColor: item.color }}
                                   />
-                                  <span className="truncate">{t.label}</span>
+                                  <span className="truncate">{item.label}</span>
                                 </div>
                               ))}
                             </div>
-                            <p className="text-[10px] leading-snug text-slate-600">
-                              {activeOrg.examPoint}
-                            </p>
-                          </>
-                        )}
-                      </div>
-                    ) : (
-                      <>
-                        <div className="text-[10px] leading-snug text-slate-500">
-                          {activeModeMeta.subtitle}
-                        </div>
-                        {activeModeMeta.legend.length > 0 && (
-                          <div
-                            className={`grid gap-x-2 gap-y-1 text-[10.5px] text-slate-700 ${
-                              mapColorMode === 'colonial' ? 'grid-cols-3' : 'grid-cols-2'
-                            }`}
-                          >
-                            {activeModeMeta.legend.map((item) => (
-                              <div key={item.label} className="flex min-w-0 items-center gap-1">
-                                <span
-                                  className="inline-block h-2.5 w-2.5 shrink-0 rounded-xs border border-black/15"
-                                  style={{ backgroundColor: item.color }}
-                                />
-                                <span className="truncate">{item.label}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </>
-                    )}
+                          )}
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -3218,32 +3242,32 @@ export function WorldMap({
                     <div className="mb-1.5 text-[11px] font-bold text-slate-500">
                       自然・地形・都市レイヤー（クリックで解説）
                     </div>
-                      <div className="space-y-1">
-                        {(Object.keys(GEO_LAYER_META) as GeoLayerType[]).map((key) => {
-                          const meta = GEO_LAYER_META[key];
-                          const checked = layerVisibility[key];
-                          const activeResMeta =
-                            RESOURCE_TYPE_META[resourceFilter as ResourceType] ?? null;
-                          return (
-                            <div key={key} className="rounded-md p-1 hover:bg-slate-50">
-                              <label className="flex cursor-pointer items-start gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  onChange={() => onToggleLayer(key)}
-                                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
-                                />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                                    <span
-                                      className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
-                                      style={{ backgroundColor: meta.color }}
-                                    />
-                                    <span className="truncate">{meta.label}</span>
-                                  </div>
-                                  <div className="text-[10px] text-slate-500">{meta.description}</div>
+                    <div className="space-y-1">
+                      {(Object.keys(GEO_LAYER_META) as GeoLayerType[]).map((key) => {
+                        const meta = GEO_LAYER_META[key];
+                        const checked = layerVisibility[key];
+                        const activeResMeta =
+                          RESOURCE_TYPE_META[resourceFilter as ResourceType] ?? null;
+                        return (
+                          <div key={key} className="rounded-md p-1 hover:bg-slate-50">
+                            <label className="flex cursor-pointer items-start gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => onToggleLayer(key)}
+                                className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-indigo-600"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                                  <span
+                                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                                    style={{ backgroundColor: meta.color }}
+                                  />
+                                  <span className="truncate">{meta.label}</span>
                                 </div>
-                              </label>
+                                <div className="text-[10px] text-slate-500">{meta.description}</div>
+                              </div>
+                            </label>
 
                               {key === 'resources' && checked && (
                                 <div className="mt-1.5 space-y-1.5 rounded-lg border border-amber-200/80 bg-amber-50/50 p-2 pl-2">
@@ -3254,14 +3278,21 @@ export function WorldMap({
                                     className="w-full rounded border border-amber-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-800 focus:border-amber-500 focus:outline-none"
                                   >
                                     <optgroup label="まとめて表示">
-                                      <option value="all">すべて（全16品目）</option>
+                                      <option value="all">すべて（全26品目）</option>
                                       <option value="cat:energy">エネルギー資源（4品目）</option>
-                                      <option value="cat:base_metal">鉄・非鉄金属（4品目）</option>
-                                      <option value="cat:rare_metal">レアメタル・EV（4品目）</option>
+                                      <option value="cat:base_metal">鉄・ベースメタル（6品目）</option>
+                                      <option value="cat:rare_metal">レアメタル・電池素材（7品目）</option>
+                                      <option value="cat:alloy_fertilizer">合金鉄・肥料鉱物（5品目）</option>
                                       <option value="cat:precious">貴金属・宝石（4品目）</option>
                                     </optgroup>
                                     {(
-                                      ['energy', 'base_metal', 'rare_metal', 'precious'] as ResourceCategory[]
+                                      [
+                                        'energy',
+                                        'base_metal',
+                                        'rare_metal',
+                                        'alloy_fertilizer',
+                                        'precious',
+                                      ] as ResourceCategory[]
                                     ).map((cat) => (
                                       <optgroup key={cat} label={RESOURCE_CATEGORY_LABELS[cat]}>
                                         {RESOURCE_TYPES_ORDER.filter(
@@ -3275,9 +3306,19 @@ export function WorldMap({
                                     ))}
                                   </select>
 
-                                  <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600">
-                                    <span className="font-bold text-amber-900">
-                                      {filteredResourceCount}箇所表示中
+                                <div className="flex items-center justify-between gap-2 text-[10px] text-slate-600">
+                                  <span className="font-bold text-amber-900">
+                                    {filteredResourceCount}箇所表示中
+                                  </span>
+                                  {activeResMeta ? (
+                                    <span className="truncate text-slate-600">
+                                      {activeResMeta.orogenicHint}
+                                      {(resourceFilter === 'all' ||
+                                        resourceFilter.startsWith('cat:')) && (
+                                        <span className="ml-1 font-normal text-amber-700">
+                                          （拡大で全表示）
+                                        </span>
+                                      )}
                                     </span>
                                     {activeResMeta ? (
                                       <span className="truncate text-slate-600">
@@ -3300,7 +3341,7 @@ export function WorldMap({
                                   </div>
 
                                   {!activeResMeta && resLegendOpen && (
-                                    <div className="grid grid-cols-4 gap-1 border-t border-amber-200/70 pt-1.5 text-[9.5px]">
+                                    <div className="grid max-h-40 grid-cols-4 gap-1 overflow-y-auto border-t border-amber-200/70 pt-1.5 text-[9.5px]">
                                       {RESOURCE_TYPES_ORDER.map((rt) => {
                                         const rm = RESOURCE_TYPE_META[rt];
                                         return (
@@ -3326,36 +3367,64 @@ export function WorldMap({
                                     </div>
                                   )}
                                 </div>
-                              )}
-                            </div>
-                          );
-                        })}
 
-                        <label className="flex cursor-pointer items-start gap-2 rounded-md border-t border-slate-100 p-1 pt-1.5 hover:bg-slate-50">
-                          <input
-                            type="checkbox"
-                            checked={showGraticule}
-                            onChange={() => {
-                              const next = !showGraticule;
-                              setShowGraticule(next);
-                              if (mapRef.current && mapContainerRef.current && isStyleReadyRef.current) {
-                                setEdgeTicks(
-                                  computeEdgeTicks(mapRef.current, mapContainerRef.current, next),
-                                );
-                              }
-                            }}
-                            className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-rose-600"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                              <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-rose-600" />
-                              <span className="truncate">経緯線・回帰線（赤道は常時表示）</span>
-                            </div>
-                            <div className="text-[10px] text-slate-500">
-                              回帰線(23.4°)・極圏(66.6°)・本初子午線・30°グリッド
-                            </div>
+                                {!activeResMeta && resLegendOpen && (
+                                  <div className="grid grid-cols-4 gap-1 border-t border-amber-200/70 pt-1.5 text-[9.5px]">
+                                    {RESOURCE_TYPES_ORDER.map((rt) => {
+                                      const rm = RESOURCE_TYPE_META[rt];
+                                      return (
+                                        <button
+                                          key={rt}
+                                          type="button"
+                                          onClick={() => setResourceFilter(rt)}
+                                          className="flex min-w-0 items-center gap-1 rounded bg-white/90 px-1 py-0.5 text-left hover:bg-amber-100"
+                                          title={`${rm.label}のみに絞る`}
+                                        >
+                                          <span
+                                            className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[8px] font-black text-white"
+                                            style={{ backgroundColor: rm.color }}
+                                          >
+                                            {rm.badge.slice(0, 1)}
+                                          </span>
+                                          <span className="truncate font-semibold text-slate-700">
+                                            {rm.label}
+                                          </span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        </label>
+                        );
+                      })}
+
+                      <label className="flex cursor-pointer items-start gap-2 rounded-md border-t border-slate-100 p-1 pt-1.5 hover:bg-slate-50">
+                        <input
+                          type="checkbox"
+                          checked={showGraticule}
+                          onChange={() => {
+                            const next = !showGraticule;
+                            setShowGraticule(next);
+                            if (mapRef.current && mapContainerRef.current && isStyleReadyRef.current) {
+                              setEdgeTicks(
+                                computeEdgeTicks(mapRef.current, mapContainerRef.current, next),
+                              );
+                            }
+                          }}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-rose-600"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                            <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-rose-600" />
+                            <span className="truncate">経緯線・回帰線（赤道は常時表示）</span>
+                          </div>
+                          <div className="text-[10px] text-slate-500">
+                            回帰線(23.4°)・極圏(66.6°)・本初子午線・30°グリッド
+                          </div>
+                        </div>
+                      </label>
                     </div>
                   </div>
 

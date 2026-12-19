@@ -454,29 +454,39 @@ def main() -> None:
 
     expected_res_types = {
         "oil", "natural_gas", "coal", "uranium",
-        "iron", "copper", "bauxite", "tin",
-        "lithium", "cobalt", "nickel", "rare_earth",
+        "iron", "copper", "bauxite", "tin", "zinc", "lead",
+        "lithium", "cobalt", "nickel", "rare_earth", "graphite", "tungsten", "titanium",
+        "manganese", "chromium", "molybdenum", "phosphate", "potash",
         "gold", "diamond", "silver", "platinum",
     }
+    valid_res_cats = {"energy", "base_metal", "rare_metal", "alloy_fertilizer", "precious"}
     res_path = DATA_DIR / "resources_v1.geojson"
     res_feats = []
     if res_path.exists():
         res_doc = json.loads(res_path.read_text(encoding="utf-8"))
         res_feats = res_doc.get("features", [])
-        if len(res_feats) < 80:
-            errors.append(f"resources_v1.geojson の産地数が不足しています ({len(res_feats)}<80)")
+        if len(res_feats) < 350:
+            errors.append(f"resources_v1.geojson の産地数が不足しています ({len(res_feats)}<350)")
         seen_res_types = set()
+        seen_res_ids = set()
         for rf in res_feats:
             rp = rf.get("properties", {})
             coords = (rf.get("geometry") or {}).get("coordinates") or []
+            rid = rp.get("id")
             rt = rp.get("resourceType")
+            rc = rp.get("resourceCategory")
+            if rid in seen_res_ids:
+                errors.append(f"resources_v1 重複ID={rid}")
+            seen_res_ids.add(rid)
             seen_res_types.add(rt)
             if rt not in expected_res_types:
-                errors.append(f"resources_v1 {rp.get('id')}: 未知の resourceType={rt}")
+                errors.append(f"resources_v1 {rid}: 未知の resourceType={rt}")
+            if rc not in valid_res_cats:
+                errors.append(f"resources_v1 {rid}: 不正な resourceCategory={rc}")
             if rp.get("countryIso3") not in countries:
-                errors.append(f"resources_v1 {rp.get('id')}: 不正な countryIso3={rp.get('countryIso3')}")
+                errors.append(f"resources_v1 {rid}: 不正な countryIso3={rp.get('countryIso3')}")
             if len(coords) != 2 or not (-180 <= coords[0] <= 180 and -90 <= coords[1] <= 90):
-                errors.append(f"resources_v1 {rp.get('id')}: 座標が範囲外です {coords}")
+                errors.append(f"resources_v1 {rid}: 座標が範囲外です {coords}")
         if seen_res_types != expected_res_types:
             errors.append(f"resources_v1.geojson の欠落品目: {sorted(expected_res_types - seen_res_types)}")
     else:

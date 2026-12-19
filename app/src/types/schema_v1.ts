@@ -811,7 +811,12 @@ export interface MockQuestionsDataset {
   questions: MockQuestion[];
 }
 
-export type ResourceCategory = 'energy' | 'base_metal' | 'rare_metal' | 'precious';
+export type ResourceCategory =
+  | 'energy'
+  | 'base_metal'
+  | 'rare_metal'
+  | 'alloy_fertilizer'
+  | 'precious';
 
 export type ResourceType =
   | 'oil'
@@ -822,10 +827,20 @@ export type ResourceType =
   | 'copper'
   | 'bauxite'
   | 'tin'
+  | 'zinc'
+  | 'lead'
   | 'lithium'
   | 'cobalt'
   | 'nickel'
   | 'rare_earth'
+  | 'graphite'
+  | 'tungsten'
+  | 'titanium'
+  | 'manganese'
+  | 'chromium'
+  | 'molybdenum'
+  | 'phosphate'
+  | 'potash'
   | 'gold'
   | 'diamond'
   | 'silver'
